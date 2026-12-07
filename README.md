@@ -1,6 +1,6 @@
 # laser
 
-## Локальный запуск на Windows
+## Локальный запуск на Windows.
 
 Откройте `start-local.cmd` на Windows с Microsoft Edge.
 Встроенный Windows PowerShell запускает сервер на `http://127.0.0.1:8088` и открывает Laser Lab в отдельном окне Edge.

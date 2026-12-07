@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Туманная улица</title>
+  <link rel="stylesheet" href="../hit-marker.css?v=2">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: #818b8b; font: 15px system-ui; color: #fff; }
+    canvas { display: block; }
+    #start { position: fixed; inset: 0; display: grid; place-items: safe center; overflow: auto; background: #0a0f13a1; padding: clamp(10px, 3vw, 28px); padding-bottom: 60px; }
+    #start[hidden] { display: none; }
+    #start.show-results { align-items: end; background: linear-gradient(transparent 25%, #0a0f1366 80%); }
+    #menu, #results {
+      width: min(680px, 100%); display: grid; gap: 12px; min-width: 0;
+      padding: clamp(14px, 3vw, 24px); border: 1px solid #566264;
+      border-radius: 14px; background: #151d21; box-shadow: 0 20px 52px #0008;
+      color-scheme: dark; accent-color: #f1cb85;
+    }
+    #menu[hidden], #results[hidden] { display: none; }
+    #results { width: min(440px, 100%); text-align: center; gap: 8px; padding: 12px 16px; }
+    #results h2 { margin: 0; font-size: 17px; }
+    #results-ok { padding: 12px; background: #d1d9ce; color: #202828; font-weight: 700; }
+    h1, p { margin: 0; }
+    h1 { font-size: clamp(24px, 4vw, 33px); letter-spacing: -.035em; line-height: 1.1; }
+    p { color: #c3cecc; }
+    button, select { padding: 10px 14px; border: 1px solid #ffffff55; background: #272f30; color: inherit; font: inherit; }
+    button { cursor: pointer; }
+    .menu-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .menu-group, .menu-details { margin: 0; min-width: 0; border: 1px solid #ffffff21; border-radius: 9px; background: #1d282c; }
+    .menu-group { display: grid; align-content: start; gap: 8px; padding: 10px 12px 12px; }
+    .menu-group legend, .menu-details summary { font-weight: 650; color: #f1cb85; }
+    .menu-group legend { padding: 0 4px; }
+    .menu-pair, .input-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .menu-select { display: grid; gap: 3px; min-width: 0; color: #c3cecc; font-size: 13px; }
+    .menu-select select { min-width: 0; width: 100%; padding: 8px; min-height: 40px; border-radius: 6px; color: #fff; }
+    .input-options label, .menu-check, #details label { display: flex; align-items: center; gap: 7px; cursor: pointer; min-height: 31px; }
+    .input-options label { padding: 5px 8px; border-radius: 6px; border: 1px solid #ffffff28; min-height: 38px; }
+    .input-options label:has(:checked) { background: #e7c88b22; border-color: #e7c88b95; }
+    .range-caption { display: flex; justify-content: space-between; gap: 6px; color: #c3cecc; font-size: 13px; }
+    .range-caption output { color: #ffe0a6; font-variant-numeric: tabular-nums; }
+    .menu-group input[type="range"] { width: 100%; height: 24px; margin: -5px 0 0; }
+    .menu-details summary { cursor: pointer; padding: 10px 12px; }
+    #details, #zombie-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 0 10px; padding: 0 12px 8px; }
+    #toggle-details { margin: 0 12px 10px; padding: 7px 10px; border-radius: 6px; }
+    .menu-actions { display: flex; align-items: center; gap: 12px; }
+    #enter { flex: 1; min-height: 46px; border-radius: 7px; background: #f1cb85; color: #231c12; font-weight: 750; }
+    #enter:disabled { opacity: .55; cursor: default; }
+    .menu-actions a { color: #e4e8e2; padding: 10px 4px; }
+    .menu-help { font-size: 12px; line-height: 1.45; }
+    #menu :focus-visible, #results :focus-visible { outline: 2px solid #ffde9b; outline-offset: 2px; }
+    @media (max-width: 570px) {
+      .menu-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      #menu { gap: 9px; }
+      .menu-group { gap: 5px; }
+    }
+    #hud { position: fixed; top: 14px; left: 14px; padding: 8px 12px; background: #111719d9; border-radius: 6px; pointer-events: none; }
+    .round-readouts { display: flex; gap: 16px; align-items: baseline; font-variant-numeric: tabular-nums; }
+    .round-readouts[hidden] { display: none; }
+    .round-readouts strong { font-size: clamp(27px, 3vw, 44px); line-height: 1; }
+    #kill-count, #final-kills { color: #ffd487; }
+    #final-kills { font-size: 40px; line-height: 1; margin-bottom: 6px; }
+    #damage-overlay {
+      position: fixed; inset: 0; z-index: 1; opacity: 0; pointer-events: none;
+      background: radial-gradient(ellipse at center, #1b080844, #190606d9);
+    }
+    #hud, #health, #ammo, #laser-walk, #laser-pause, #start { z-index: 2; }
+    #health {
+      position: fixed; top: clamp(84px, calc(57px + 3vw), 101px); left: 14px; padding: 7px 14px;
+      background: #171616ed; color: #fff2ed; border: 1px solid #f79887;
+      border-radius: 6px; font-size: 18px; pointer-events: none;
+    }
+    #health-hearts { margin-right: 7px; color: #ff7474; font-size: 26px; letter-spacing: 4px; }
+    #health-hearts .lost { color: #777071; }
+    #laser-walk, #laser-pause {
+      position: fixed; background: #1b2224eb; color: #fff; border: 2px solid #eee3cd;
+      border-radius: 5px; font-weight: 650; touch-action: manipulation;
+    }
+    #laser-walk { bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right));
+      min-width: min(36vw, 230px); min-height: 64px; font-size: clamp(18px, 2vw, 28px); }
+    #laser-walk[aria-pressed="true"] { background: #e9c487; color: #211d17; }
+    #laser-pause { top: 14px; right: 14px; }
+    @media (max-width: 540px) { body.laser #ammo { width: 48vw; } }
+    #ammo {
+      --ink: #f1cb85;
+      position: fixed;
+      left: max(16px, env(safe-area-inset-left));
+      bottom: max(16px, env(safe-area-inset-bottom));
+      width: min(270px, calc(100vw - 32px));
+      padding: 9px 14px 12px;
+      border-left: 3px solid var(--ink);
+      border-radius: 0 5px 5px 0;
+      background: linear-gradient(105deg, #141919ef, #141919cc);
+      color: #fff7e8;
+      pointer-events: none;
+    }
+    #ammo.low { --ink: #ffa16c; }
+    .ammo-readout { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+    #ammo-count { font-size: clamp(34px, 3.5vw, 48px); line-height: 1; letter-spacing: -.055em; }
+    #ammo-total { color: #cfcec4; font-size: 17px; }
+    #ammo-label { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink); }
+    #ammo-rounds { display: flex; gap: 2px; margin-top: 9px; }
+    #ammo-rounds:empty { display: none; }
+    #ammo-rounds i {
+      flex: 1; height: 13px; background: var(--ink);
+      clip-path: polygon(50% 0, 82% 22%, 82% 42%, 100% 49%, 100% 100%, 0 100%, 0 49%, 18% 42%, 18% 22%);
+      transition: background-color 90ms;
+    }
+    #ammo-rounds i:nth-child(5n):not(:last-child) { margin-right: 3px; }
+    #ammo-rounds i.spent { background: #444a48; }
+    #dot { position: fixed; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #fff9; transform: translate(-50%, -50%); pointer-events: none; }
+    #shot-marker {
+      position: fixed; inset: 0 auto auto 0; width: 22px; height: 22px;
+      border: 2px solid #ffe870; border-radius: 50%; opacity: 0;
+      box-shadow: 0 0 0 2px #17130e, inset 0 0 0 1px #17130e;
+      pointer-events: none; z-index: 3;
+    }
+  </style>
+</head>
+<body>
+  <div id="dot" hidden></div>
+  <div id="shot-marker" aria-hidden="true"></div>
+  <div id="damage-overlay" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <div class="round-readouts" hidden><strong id="timer" aria-label="Время">1:00</strong><span>Убито <strong id="kill-count">0</strong></span></div>
+    <span id="street-name"></span><span id="esc-hint"> · Esc — настройки</span>
+  </div>
+  <button id="laser-walk" type="button" aria-pressed="false" hidden>Идти прямо</button>
+  <button id="laser-pause" type="button" hidden>Меню</button>
+  <aside id="ammo" aria-label="Боезапас" hidden>
+    <div class="ammo-readout"><strong id="ammo-count"></strong><span id="ammo-total"></span><span id="ammo-label"></span></div>
+    <div id="ammo-rounds" aria-hidden="true"></div>
+  </aside>
+  <div id="health" hidden>
+    <span id="health-hearts" aria-hidden="true"><span>♥</span><span>♥</span><span>♥</span></span>
+    Жизни <strong id="health-count">3/3</strong>
+  </div>
+  <div id="start">
+    <section id="menu" aria-labelledby="menu-title">
+      <h1 id="menu-title">Туманная улица</h1>
+      <div class="menu-grid">
+        <fieldset class="menu-group"><legend>Раунд</legend>
+          <label class="menu-select">Улица <select id="street"></select></label>
+          <div class="menu-pair">
+            <label class="menu-select">Режим
+              <select id="game-mode">
+                <option value="standard">Обычный</option>
+                <option value="survival">Выживание</option>
+              </select>
+            </label>
+            <label class="menu-select">Время суток
+              <select id="time-of-day"><option value="day">День</option><option value="night">Ночь</option></select>
+            </label>
+          </div>
+          <label class="menu-select">Вместимость магазина
+            <select id="magazine-capacity">
+              <option value="20">20</option>
+              <option value="21">21</option>
+              <option value="22">22</option>
+              <option value="23">23</option>
+              <option value="24">24</option>
+              <option value="25">25</option>
+              <option value="26">26</option>
+              <option value="27">27</option>
+              <option value="28">28</option>
+              <option value="29">29</option>
+              <option value="30" selected>30</option>
+              <option value="31">31</option>
+              <option value="32">32</option>
+              <option value="33">33</option>
+              <option value="34">34</option>
+              <option value="35">35</option>
+              <option value="36">36</option>
+              <option value="37">37</option>
+              <option value="38">38</option>
+              <option value="39">39</option>
+              <option value="40">40</option>
+              <option value="Infinity">Бесконечно</option>
+            </select>
+          </label>
+          <div id="input-mode" class="input-options" role="group" aria-label="Управление">
+            <label><input type="radio" name="input" value="mouse" checked> Мышь</label>
+            <label><input type="radio" name="input" value="laser"> Лазер</label>
+          </div>
+        </fieldset>
+        <fieldset class="menu-group"><legend>Изображение</legend>
+          <label class="menu-check"><input type="checkbox" id="weather-switch" checked> Дождь и гроза</label>
+          <label class="menu-check"><input type="checkbox" id="street-lights-switch" checked> Уличные фонари</label>
+          <label class="range-caption" for="day-brightness">Яркость дня <output id="day-brightness-value" for="day-brightness">100%</output></label>
+          <input type="range" id="day-brightness" min="5" max="100" step="1" value="100">
+          <label class="range-caption" for="night-brightness">Яркость ночи <output id="night-brightness-value" for="night-brightness">100%</output></label>
+          <input type="range" id="night-brightness" min="5" max="600" step="5" value="100" disabled>
+          <label class="menu-select">Вид маркера попадания
+            <select id="shot-marker-style" data-hit-marker>
+              <option value="red-dot">Бело-красная точка</option>
+              <option value="red-ring">Ярко-красное кольцо</option>
+              <option value="default">Обычная отметка</option>
+            </select>
+          </label>
+          <label class="range-caption" for="rain-level">Интенсивность дождя <output id="rain-value" for="rain-level">100%</output></label>
+          <input type="range" id="rain-level" min="0" max="1000" step="5" value="100">
+          <label class="menu-check"><input type="checkbox" id="weapon-switch" checked> Модель АК</label>
+          <label class="menu-check"><input type="checkbox" id="shot-marker-switch" checked> Точка выстрела</label>
+        </fieldset>
+      </div>
+      <details class="menu-details">
+        <summary>Детали окружения</summary>
+        <div id="details" role="group" aria-label="Детали окружения"></div>
+        <button id="toggle-details" type="button">Отключить все детали</button>
+      </details>
+      <details class="menu-details">
+        <summary>Виды зомби</summary>
+        <div id="zombie-types" role="group" aria-label="Виды зомби">
+          <label class="menu-check"><input type="checkbox" value="0" checked disabled> Зомби 1</label>
+          <label class="menu-check"><input type="checkbox" value="1" checked disabled> Зомби 2</label>
+          <label class="menu-check"><input type="checkbox" value="2" checked disabled> Зомби 3</label>
+          <label class="menu-check"><input type="checkbox" value="3" checked disabled> Зомби 4</label>
+          <label class="menu-check"><input type="checkbox" value="4" checked disabled> Премиум · Бегун</label>
+          <label class="menu-check"><input type="checkbox" value="5" checked disabled> Босс</label>
+        </div>
+      </details>
+      <p class="menu-help" id="model-status" role="status">Загрузка зомби…</p>
+      <div class="menu-actions">
+        <button id="enter" type="button" disabled>Начать раунд</button>
+        <a id="return-to-games" href="../game/">К играм</a>
+      </div>
+      <p class="menu-help" id="mouse-help">Взгляд вниз — вперёд, высоко вверх — назад. Shift — бег, ЛКМ — огонь, Esc — меню.</p>
+      <p class="menu-help" id="laser-help" hidden>Выстрел в «Идти прямо» запускает ходьбу. Следующий выстрел по улице останавливает её.</p>
+      <p id="error" hidden>Не удалось захватить курсор. Попробуйте ещё раз.</p>
+    </section>
+    <section id="results" aria-labelledby="results-title" hidden>
+      <h2 id="results-title">Итоги раунда</h2>
+      <p id="final-kills"></p>
+      <p id="round-summary"></p>
+      <button id="results-ok" type="button">ОК</button>
+    </section>
+  </div>
+  <script type="importmap">
+    {"imports":{"three":"../vendor/three-r180/three.module.js","three/addons/":"../vendor/three-r180/addons/"}}
+  </script>
+  <script type="module" src="../fullscreen.js?local=1"></script>
+  <script type="module" src="./src/main.js?settings=7"></script>
+  <script type="module" src="./detector.js?local=1"></script>
+</body>
+</html>
+

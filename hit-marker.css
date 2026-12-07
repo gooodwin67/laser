@@ -1,0 +1,20 @@
+:root[data-hit-marker-visible="false"] :is(#shotPreview, #laserDot, .calibration-hit) {
+  visibility: hidden;
+}
+
+:root[data-hit-marker="red-ring"] :is(#shotPreview, #laserDot, #shot-marker, .calibration-hit) {
+  border-color: #ff0038;
+}
+
+:root[data-hit-marker="red-ring"] .calibration-hit {
+  background: transparent;
+}
+
+:root[data-hit-marker="red-dot"] :is(#shotPreview, #laserDot, #shot-marker, .calibration-hit) {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  box-shadow: none;
+  z-index: 101;
+  background: radial-gradient(circle closest-side, #fff 14%, #ffb8d2 21%, #ff0038 27% 44%, #ff003800);
+}

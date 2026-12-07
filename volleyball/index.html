@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Лазерный волейбол</title>
+  <link rel="stylesheet" href="../hit-marker.css?v=2">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; overflow: hidden; background: #080e16; color: #eef5fc; font: 16px system-ui, sans-serif }
+    canvas { display: block; width: 100vw; height: 100dvh; cursor: crosshair; touch-action: none }
+    :root[data-hit-marker-visible="false"] canvas { cursor: default }
+    button, a { color: inherit; font: inherit }
+    button { border: 1px solid #546a80; border-radius: 8px; background: #182b3c; padding: 9px 14px; cursor: pointer }
+    #controls { position: fixed; top: 10px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 12px }
+    #controls a { padding: 8px }
+    #scoreboard { position: fixed; top: 10px; left: 12px; display: flex; gap: 10px; pointer-events: none }
+    .score { border-left: 3px solid currentColor; border-radius: 6px; background: #101b28e8; padding: 5px 10px; font-size: 13px }
+    .score strong { margin-left: 6px; color: #fff; font-size: 21px; font-variant-numeric: tabular-nums }
+    .left { color: #73e5eb }
+    .right { color: #ffc286 }
+    #message { position: fixed; left: 50%; bottom: 3%; transform: translateX(-50%); width: max-content;
+      max-width: 90vw; padding: 8px 14px; border-radius: 6px; background: #101b28e8; text-align: center; pointer-events: none }
+    #menu { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: #070e17c7 }
+    #menu[hidden] { display: none }
+    .panel { width: min(440px, 100%); background: #142333; border: 1px solid #546a80; border-radius: 14px; padding: 24px }
+    h1 { margin: 0; font-size: clamp(24px, 6vw, 36px) }
+    .panel p { line-height: 1.5; color: #c3d4e4 }
+    #start { background: #73e5eb; color: #0a2030; border-color: #73e5eb; font-weight: 700 }
+    #laserDot { position: fixed; width: 20px; height: 20px; border: 2px solid #ffe870; border-radius: 50%;
+      transform: translate(-50%, -50%); z-index: 3; pointer-events: none }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Волейбольное поле"></canvas>
+  <div id="scoreboard" aria-label="Счёт">
+    <div class="score left">Слева <strong id="score-left">0</strong></div>
+    <div class="score right">Справа <strong id="score-right">0</strong></div>
+  </div>
+  <div id="controls"><button id="pause" type="button" disabled>Пауза</button><a id="exit" href="../game/">К играм</a></div>
+  <div id="message" aria-live="polite"></div>
+  <div id="menu">
+    <section class="panel" aria-labelledby="title">
+      <h1 id="title">Лазерный волейбол</h1>
+      <p>Один игрок слева, другой справа. Стреляйте лазером или щёлкайте мышью по мячу, пока он на вашей стороне. Попадание ниже центра поднимает мяч выше.</p>
+      <p id="result">Мяч коснулся поля соперника — очко. Матч до 7 очков.</p>
+      <button id="start" type="button">Начать матч</button>
+    </section>
+  </div>
+  <div id="laserDot" hidden aria-hidden="true"></div>
+  <script type="module" src="./main.js?settings=4"></script>
+</body>
+</html>

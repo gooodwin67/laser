@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Неоновая аркада · Laser Lab</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="field" aria-label="Игровое поле"></canvas>
+<header id="hud">
+ <div class="brand"><b>НЕОНОВАЯ АРКАДА</b><span id="modeLabel">10 ИГР</span></div>
+ <div id="metrics" hidden><div><small>ОЧКИ</small><strong id="score">0</strong></div><div><small>ВРЕМЯ</small><strong id="time">60</strong></div><div><small>СЕРИЯ</small><strong id="streak">0</strong></div></div>
+ <div class="actions"><button id="options" type="button" aria-label="Настройки">⚙ Настройки</button><button id="exit" type="button">Выход</button></div>
+</header>
+<main id="menu" class="overlay">
+ <div class="sheet">
+  <p class="eyebrow">LASER LAB / АРКАДНЫЙ ЗАЛ</p><h1>Неоновая аркада</h1>
+  <p class="intro">Десять игр с разными правилами: от ритма и ловкости до головоломок.</p>
+  <div id="cards"></div>
+ </div>
+</main>
+<section id="dialog" class="overlay" hidden aria-labelledby="dialogTitle">
+ <div class="sheet compact">
+  <p class="eyebrow" id="dialogTag"></p><h2 id="dialogTitle"></h2>
+  <p class="intro" id="dialogText"></p><p id="records"></p>
+  <div class="row"><button id="start" class="primary">Начать</button><button id="back">К списку игр</button></div>
+ </div>
+</section>
+<section id="settings" class="overlay" hidden aria-labelledby="settingsTitle">
+ <div class="sheet compact">
+  <p class="eyebrow">НАСТРОЙКИ ИГРЫ</p><h2 id="settingsTitle">Свет и темп</h2>
+  <label for="brightness">Яркость сцены <output id="brightnessValue">60%</output></label>
+  <input id="brightness" type="range" min="5" max="100" step="1" value="60">
+  <div class="row"><button data-light="25">Тёмная · 25%</button><button data-light="60">Мягкая · 60%</button><button data-light="100">Яркая · 100%</button></div>
+  <div class="row fields">
+   <label>Сложность <select id="difficulty"><option value="easy">Легко</option><option value="normal">Обычно</option><option value="hard">Сложно</option></select></label>
+   <label>Раунд <select id="duration"><option value="30">30 сек</option><option value="60">60 сек</option><option value="90">90 сек</option></select></label>
+   <button id="sound" type="button" aria-pressed="false">Звук: выкл.</button>
+  </div>
+  <p class="subtle">Яркость применяется к игровому полю и сохраняется. Меню и счёт остаются читаемыми. Сложность и длина применятся со следующего раунда.</p>
+  <button id="resume" class="primary">Готово</button>
+ </div>
+</section>
+<footer id="info"><span id="instructions">Выбери игру</span><span id="source">Мышь или касание</span></footer>
+<script src="modes.js"></script>
+<script src="app.js"></script>
+<script type="module" src="input.js"></script>
+</body></html>

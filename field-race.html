@@ -1828,22 +1828,29 @@ function createRoadWake(scene,ground) {
       vChip=aChip;
       vec4 mvPosition=modelViewMatrix*vec4(position,1.0);
       gl_Position=projectionMatrix*mvPosition;
-      gl_PointSize=clamp(aChip.x*uHeight/max(1.0,-mvPosition.z),1.25,4.0);
+      gl_PointSize=clamp(aChip.x*uHeight/max(1.0,-mvPosition.z),2.65,clamp(uHeight*.011,7.5,12.5));
       #include <fog_vertex>
     }
   `,`
     #include <fog_pars_fragment>
     uniform vec3 uTone;
-    uniform float uWet,uNight;
+    uniform float uWet,uNight,uClock;
     varying vec3 vChip;
     void main(){
       vec2 p=gl_PointCoord*2.0-1.0;
-      float profile=max(abs(p.x+p.y*.27)*.94,abs(p.y-p.x*.28));
-      float alpha=(1.0-smoothstep(.42,.98,profile))*vChip.y;
+      float a=vChip.z*6.28+uClock*(4.3+vChip.z*5.2);
+      p=mat2(cos(a),-sin(a),sin(a),cos(a))*p;
+      float profile=max(length(p)*.93,max(max(abs(p.x+p.y*.31)*1.06, p.y-p.x*.21),-p.y+p.x*.47));
+      float alpha=(1.0-smoothstep(.72,1.0,profile))*vChip.y;
       if(alpha<.025)discard;
-      vec3 mineral=mix(uTone*.60,uTone*1.25+vec3(.16,.095,.044),vChip.z);
-      mineral=mix(mineral,vec3(.34,.28,.22),uWet*.37);
-      gl_FragColor=vec4(mineral*mix(1.0,.63,uNight),alpha);
+      // Tonal faces and an earthy edge keep these looking like stones, not sparks.
+      vec3 dark=mix(uTone*.49,vec3(.27,.235,.20),.48);
+      vec3 light=mix(uTone*1.06+vec3(.13,.12,.10),vec3(.69,.65,.59),.34);
+      float face=smoothstep(-.30,.26,p.y-p.x*.55);
+      vec3 mineral=mix(dark,light,mix(.12,.85,vChip.z)*(.63+.37*face));
+      mineral=mix(mineral,dark,smoothstep(.62,.95,profile)*.53);
+      mineral=mix(mineral,vec3(.31,.255,.21),uWet*.14);
+      gl_FragColor=vec4(mineral*mix(1.0,.76,uNight),alpha);
       #include <fog_fragment>
     }
   `,true);
@@ -1868,14 +1875,14 @@ function createRoadWake(scene,ground) {
     surface.attributes.aTrail.needsUpdate=true;
   }
   function seedChip(w,side,wet,strength){
-    const c=chips[chipCursor++%chips.length],f=rand(), v=.80+rand()*1.28;
-    const spread=side*(.4+rand()*1.3);
-    const behind=1.4+rand()*2.2;
+    const c=chips[chipCursor++%chips.length],f=rand(),v=1.65+rand()*1.70;
+    const spread=side*(.60+rand()*1.70);
+    const behind=2.15+rand()*2.55;
     const x=w.x+right.x*.13*side,z=w.z+right.z*.13*side;
-    Object.assign(c,{born:time,life:.46+.40*f,x,z,y:ground(-z,x)+(wet?.055:.08),
+    Object.assign(c,{born:time,life:.65+.40*f,x,z,y:ground(-z,x)+(wet?.055:.08),
       vx:right.x*spread+backward.x*behind,vz:right.z*spread+backward.z*behind,
-      vy:v*(wet?.58:1),radius:(.020+.020*rand())*(wet?.82:1),
-      shade:rand(),power:.43+.42*strength});
+      vy:v*(wet?.67:1),radius:(.039+.050*rand())*(wet?.84:1),
+      shade:rand(),power:.62+.34*strength});
   }
   return {
     update(dt,truck,speed,strength,wet,look,size){
@@ -1909,7 +1916,7 @@ function createRoadWake(scene,ground) {
         const floor=ground(-z,x)+.035;
         const air=c.y+c.vy*age-4.9*age*age;
         // A small rolling skip keeps the grains visibly close to the track.
-        const bounce=air>floor?air:floor+Math.abs(Math.sin(age*20))*.043*(1-p);
+        const bounce=air>floor?air:floor+Math.abs(Math.sin(age*19))*.090*(1-p);
         chipPos.set([x,bounce,z],visible*3);
         chipStyle.set([c.radius,c.power*(1-p*p),c.shade],visible*3);
         visible++;

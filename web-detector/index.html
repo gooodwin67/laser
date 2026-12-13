@@ -45,6 +45,9 @@ background:#0c1d2df6;border:1px solid #437c9b;padding:12px;border-radius:11px;bo
 #gameChoice[hidden]{display:none}
 #gameChoice button{display:block;width:100%;text-align:left;margin:6px 0;padding:11px}
 #gameChoice p{margin:4px 0 10px}
+#gameChoice .standalone-game{display:block;width:100%;margin:6px 0;padding:11px;color:#e7f7ff;text-decoration:none;background:#142b40;border:1px solid #437c9b;border-radius:8px;font:inherit}
+#gameChoice .standalone-game:is(:hover,:focus-visible){background:#213f54;border-color:#76cfff}
+#gameChoice .standalone-game small{display:block;margin-top:3px;color:#a7bed1;font-size:11px}
 #laserCalibrationScreen{display:none;position:fixed;inset:0;z-index:20;background:#02050a;color:#ecf7ff;overflow:hidden;font:16px system-ui,Arial,sans-serif}
 body.laser-calibration #laserCalibrationScreen{display:block}
 body.laser-calibration #camera{opacity:0!important}
@@ -75,6 +78,7 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <strong>Выбери игру</strong>
 <p>Выстрелы поступают с камеры, а сама игра открывается здесь же.</p>
 <button data-game="neon">✦ Неоновая аркада — 10 новых игр</button>
+<a class="standalone-game" href="../field-race.html">Полевой рейс <small>Отдельная 3D-игра · мышь или касание</small></a>
 <button data-game="arcade">🎯 Laser Arcade — движущиеся шары</button>
 <button data-game="biathlon">🏅 Биатлон — 5 мишеней, 5 выстрелов</button>
 <button data-game="popups">⚡ Быстрые мишени — в случайных местах</button>

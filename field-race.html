@@ -410,6 +410,7 @@ THE SOFTWARE.
     <div class="toggles">
       <label><input id="random-seed" type="checkbox" checked> Случайный маршрут</label>
       <label><input id="gentle" type="checkbox"> Мягкая камера</label>
+      <label><input id="rain" type="checkbox"> Дождь</label>
       <label><input id="sound" type="checkbox" checked> Звук</label>
       <label><input id="stats" type="checkbox"> FPS</label>
       <label><input id="impact-marker" type="checkbox"> Показывать точку попадания</label>
@@ -1371,6 +1372,7 @@ function createHorizon(scene) {
     uOrbSize: { value: 1 },
     uEnvCapture: { value: 0 },
     uNight: { value: 0 },
+    uRain: { value: 0 },
     uLampHeading:{value:new T.Vector3(0,.14,1).normalize()},
     uLampSky:{value:0},
   };
@@ -1392,7 +1394,7 @@ function createHorizon(scene) {
       varying vec3 vDir;
       uniform float uTime;
       uniform vec3 uZenith, uMid, uHorizon, uSunColor, uCloudLit, uCloudShd, uSunDir;
-      uniform float uCloudCov, uCloudDen, uSunGlow, uOrbSize, uNight, uLampSky, uEnvCapture;
+      uniform float uCloudCov, uCloudDen, uSunGlow, uOrbSize, uNight, uLampSky, uEnvCapture, uRain;
       uniform vec3 uLampHeading;
 
       float hash21(vec2 p) {
@@ -1436,7 +1438,7 @@ function createHorizon(scene) {
           float code=hash21(cell+8.8);
           vec2 pos=.23+.54*vec2(hash21(cell+2.1),hash21(cell+7.7));
           float speck=(1.0-smoothstep(.04,.18,length(p-pos)))*smoothstep(.963,1.0,code);
-          col+=vec3(.7,.82,1.0)*speck*.56*smoothstep(.02,.16,d.y);
+          col+=vec3(.7,.82,1.0)*speck*.56*smoothstep(.02,.16,d.y)*mix(1.0,.07,uRain);
           col+=uSunColor*pow(sunDot,94.0)*.10*uSunGlow;
           float dMoon=smoothstep(1.0-.00037*size2,1.0-.00026*size2,sunDot);
           float maria=.73+.18*vnoise(d.xz*257.0+d.y*151.0)+.07*vnoise(d.xy*470.0);
@@ -1491,6 +1493,11 @@ function createHorizon(scene) {
           float haze=smoothstep(-.005,.09,d.y)*(1.0-smoothstep(.15,.43,d.y));
           col+=vec3(.39,.48,.59)*beam*haze*.125*uLampSky;
         }
+        if(uRain>.5 && uEnvCapture<.5) {
+          float cover=.33+.25*smoothstep(-.02,.37,d.y);
+          vec3 cloudVeil=mix(vec3(.39,.46,.51),vec3(.12,.18,.27),uNight);
+          col=mix(col,cloudVeil,cover*mix(1.0,.73,uNight));
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -1542,6 +1549,7 @@ function createHorizon(scene) {
       uniforms.uOrbSize.value=(settings.sunSize??100)/100;
     },
     refresh: updateEnvironment,
+    rain(wet){uniforms.uRain.value=wet?1:0;},
     placeOrb(direction){uniforms.uSunDir.value.copy(direction);},
     aimLamp(forward,intensity){
       uniforms.uLampHeading.value.set(forward.x,forward.y+.16,forward.z).normalize();
@@ -1550,6 +1558,157 @@ function createHorizon(scene) {
     clearEnvironment(){envRT?.dispose();envRT=null;scene.environment=null;},
     tick(dt) {
       uniforms.uTime.value += dt;
+    }
+  };
+}
+
+function createRain(scene,groundHeight) {
+  // Same single-draw curtain on Low, Balanced and Ultra. The extra layer is reserved for Super.
+  const STANDARD=760, SUPER=1800, SPLASHES=86;
+  const quad=new Float32Array([-1,0,0, 1,0,0, 1,1,0, -1,1,0]);
+  const rand=rng(318107);
+  const uniforms={
+    uClock:{value:0},uEye:{value:new T.Vector3()},uExtent:{value:new T.Vector2(61,74)},
+    uSuper:{value:0},uNight:{value:0},uLamp:{value:new T.Vector3(0,0,1)},uPixel:{value:1/720}
+  };
+  function instancedQuad(n,key,values){
+    const g=new T.InstancedBufferGeometry();
+    g.setAttribute('position',new T.BufferAttribute(quad,3));
+    g.setIndex([0,1,2,0,2,3]);
+    g.setAttribute(key,new T.InstancedBufferAttribute(values,4));
+    g.instanceCount=n;
+    return g;
+  }
+  const seeds=new Float32Array(SUPER*4);
+  for(let i=0;i<seeds.length;i++)seeds[i]=rand();
+  const dropsGeo=instancedQuad(STANDARD,'aSeed',seeds);
+  const drops=new T.Mesh(dropsGeo,new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,toneMapped:false,
+    vertexShader:`
+      attribute vec4 aSeed;
+      uniform float uClock,uPixel,uSuper;
+      uniform vec3 uEye;
+      uniform vec2 uExtent;
+      varying vec2 vUV;
+      varying float vAlpha;
+      varying vec3 vWind;
+      void main(){
+        float speed=mix(13.0,21.5,aSeed.w);
+        vec2 drift=vec2(-2.2,-2.8);
+        vec2 local=mod(aSeed.xz*uExtent+drift*uClock-uEye.xz+uExtent*.5,uExtent)-uExtent*.5;
+        float y=mod(aSeed.y*24.0-uClock*speed-uEye.y+6.0,24.0)-6.0;
+        vec3 rel=vec3(local.x,y,local.y);
+        vec4 at=viewMatrix*vec4(uEye+rel,1.0);
+        vec3 tail=(viewMatrix*vec4(-drift.x,speed,-drift.y,0.0)).xyz;
+        vec2 across=normalize(vec2(tail.y+.001,-tail.x));
+        float fuzz=mix(.017,.039,aSeed.w);
+        float px=max(1.0,-at.z)*uPixel*1.52;
+        float halfWidth=max(px,fuzz)*(1.0+uSuper*.20);
+        at.xyz+=tail*(position.y*mix(.027,.073,aSeed.w)*(1.0+uSuper*.15));
+        at.xy+=across*position.x*halfWidth;
+        gl_Position=projectionMatrix*at;
+        vUV=position.xy;
+        vWind=rel;
+        float border=max(abs(local.x)/(uExtent.x*.5),abs(local.y)/(uExtent.y*.5));
+        float fade=(1.0-smoothstep(.72,.99,border))*smoothstep(-6.0,-4.2,y)*(1.0-smoothstep(12.0,18.0,y));
+        vAlpha=fade*smoothstep(1.0,4.4,-at.z)*mix(.19,.42,aSeed.w);
+      }
+    `,
+    fragmentShader:`
+      uniform float uNight,uSuper;
+      uniform vec3 uLamp;
+      varying vec2 vUV;
+      varying float vAlpha;
+      varying vec3 vWind;
+      void main(){
+        float stream=1.0-smoothstep(.05,mix(.56,.94,1.0-vUV.y),abs(vUV.x));
+        float streak=smoothstep(.0,.13,vUV.y)*(1.0-smoothstep(.22,1.0,vUV.y));
+        float cone=smoothstep(.71,.93,dot(normalize(vWind),uLamp));
+        float light=mix(1.0,mix(.46,1.06,cone),uNight);
+        vec3 rgb=mix(vec3(.77,.83,.88),vec3(.56,.68,.83)+cone*.13,uNight);
+        gl_FragColor=vec4(rgb,stream*streak*vAlpha*light*(1.0+uSuper*.12));
+      }
+    `
+  }));
+  drops.name='Rain streaks';
+  drops.frustumCulled=false; drops.renderOrder=111; drops.visible=false;
+
+  const splashData=new Float32Array(SPLASHES*4);
+  const splashesGeo=instancedQuad(SPLASHES,'aImpact',splashData);
+  const impact=splashesGeo.getAttribute('aImpact').setUsage(T.DynamicDrawUsage);
+  const life=new Float32Array(SPLASHES);
+  const splashes=new T.Mesh(splashesGeo,new T.ShaderMaterial({
+    uniforms,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,toneMapped:false,
+    vertexShader:`
+      attribute vec4 aImpact;
+      varying vec2 vCoord;
+      varying float vLife,vView;
+      void main(){
+        vCoord=vec2(position.x,position.y*2.0-1.0);
+        vLife=aImpact.w;
+        vec2 offset=vCoord*(.045+vLife*.23);
+        vec4 p=viewMatrix*vec4(aImpact.x+offset.x,aImpact.y,aImpact.z+offset.y,1.0);
+        vView=1.0-smoothstep(13.0,37.0,-p.z);
+        gl_Position=projectionMatrix*p;
+      }
+    `,
+    fragmentShader:`
+      uniform float uNight;
+      varying vec2 vCoord;
+      varying float vLife,vView;
+      void main(){
+        float radius=length(vCoord);
+        float ring=1.0-smoothstep(.046,.22,abs(radius-(.42+vLife*.28)));
+        float splash=exp(-radius*radius*14.0)*(1.0-smoothstep(.12,.47,vLife));
+        float grain= .65+.35*sin(atan(vCoord.x,vCoord.y+.00001)*7.0+vLife*3.0);
+        float alpha=(ring*grain*.30+splash*.48)*(1.0-smoothstep(.24,1.0,vLife))*vView*mix(1.0,.62,uNight);
+        gl_FragColor=vec4(mix(vec3(.79,.86,.91),vec3(.57,.69,.83),uNight),alpha);
+      }
+    `
+  }));
+  splashes.name='Rain ground splashes';
+  splashes.frustumCulled=false;splashes.renderOrder=109;splashes.visible=false;
+  scene.add(drops,splashes);
+
+  let wet=false,wasSuper=false;
+  function seedSplash(i,eye,fx,fz,age){
+    const forward=3+rand()**1.65*34;
+    const spread=(rand()-.5)*(3+forward*1.55);
+    const x=eye.x+fx*forward-fz*spread, z=eye.z+fz*forward+fx*spread, n=i*4;
+    splashData[n]=x;
+    splashData[n+1]=groundHeight(-z,x)+.046;
+    splashData[n+2]=z;
+    splashData[n+3]=age;
+    life[i]=.20+rand()*.36;
+  }
+  return {
+    update(dt,{enabled,superMode,night,eye,heading,lamp,pixelHeight}){
+      if(!enabled){
+        if(wet){drops.visible=false;splashes.visible=false;}
+        wet=false;wasSuper=false;return;
+      }
+      drops.visible=true;splashes.visible=superMode;
+      dropsGeo.instanceCount=superMode?SUPER:STANDARD;
+      uniforms.uClock.value+=dt;
+      uniforms.uEye.value.copy(eye);
+      uniforms.uLamp.value.copy(lamp);
+      uniforms.uSuper.value=superMode?1:0;
+      uniforms.uNight.value=night?1:0;
+      uniforms.uPixel.value=1/Math.max(1,pixelHeight);
+      if(superMode && (!wasSuper||dt>0)){
+        const planar=Math.hypot(heading.x,heading.z)||1;
+        const fx=heading.x/planar,fz=heading.z/planar;
+        for(let i=0;i<SPLASHES;i++){
+          const k=i*4+3;
+          if(!wasSuper)seedSplash(i,eye,fx,fz,rand());
+          else {
+            splashData[k]+=dt/life[i];
+            if(splashData[k]>=1)seedSplash(i,eye,fx,fz,0);
+          }
+        }
+        impact.needsUpdate=true;
+      }
+      wet=true;wasSuper=superMode;
     }
   };
 }
@@ -2681,6 +2840,15 @@ function droneOrigin(s, vehicle) {
     return {p:vehicle-far,x:roadX(vehicle)-far*bendAt(vehicle)+(s.u-.5)*66,
       alt:24+8*Math.sin(s.phase),duration:3.34,ground:false};
   }
+  // Two of the five scripted entrances start at a distant edge of the scene.
+  // Leave the central and ground entrances intact for the rest of the cast.
+  const entrance=s.id%5;
+  if(entrance===0||entrance===3){
+    const depth=143+18*(.5+.5*Math.sin(s.phase+1.6));
+    return {p:vehicle-depth,x:roadX(vehicle)-depth*bendAt(vehicle),
+      alt:10+2.6*Math.sin(s.phase),duration:3.65,ground:false,
+      edge:(entrance===3?1:-1)*depth*(.36+.035*Math.cos(s.phase))};
+  }
   const ground = s.id % 3 === 2 && s.at > 4;
   const depth = (ground ? 68 : 155) + (ground ? 21 : 35) * (0.5 + 0.5 * Math.sin(s.phase + 1.6));
   const p = vehicle - depth;
@@ -2700,7 +2868,9 @@ function sampleDronePos(s, origin, age, vehicle, aspect) {
   const width = distance * clamp(aspect / 1.26, 0.37, 1);
   const destX = roadX(vehicle) - distance * bendAt(vehicle) + side * width;
   const p = lerp(origin.p, vehicle - distance, opening);
-  const x = lerp(origin.x, destX, opening);
+  // Keep the distant scenery entrance readable in both landscape and portrait.
+  const entryX=origin.edge ? origin.x+origin.edge*clamp(aspect/1.26,.33,1) : origin.x;
+  const x = lerp(entryX, destX, opening);
   const quit = ease((q - 0.87) / 0.13);
   const flight = lerp(origin.alt, 3.0 + (s.v - 0.33) * 11.4 + 0.65 * Math.sin(age * 1.85 + s.phase), opening);
   const scale = (1.02 + s.size * 5.2)*(s.kind===HEAVY_KIND?1.34:1) * lerp(origin.ground ? 0.56 : 0.22, 1, ease(age / 0.85)) * (1 - 0.30 * quit);
@@ -3028,6 +3198,13 @@ function createArcadeWorldAudio(ctx, master) {
   const ear={x:0,y:0,z:0};
   let car=null,lastSync=-Infinity,frameToken=0;
   let load=null;
+  // Compress only the explosion mix. Ordinary effects and the motor bypass this bus.
+  const blastBus=ctx.createGain(), blastComp=ctx.createDynamicsCompressor(), blastOut=ctx.createGain();
+  blastBus.gain.value=.5;
+  blastComp.threshold.value=-3;blastComp.knee.value=5;blastComp.ratio.value=9;
+  blastComp.attack.value=.003;blastComp.release.value=.15;
+  blastOut.gain.value=2;
+  blastBus.connect(blastComp);blastComp.connect(blastOut);blastOut.connect(master);
   function truckLoop(buffer) {
     // Drop possible MP3 priming and match the endpoints without a silent gap.
     const sr=buffer.sampleRate,n=Math.round(.105*sr),pad=Math.round(.07*sr);
@@ -3081,7 +3258,7 @@ function createArcadeWorldAudio(ctx, master) {
       }else voice.panner.setPosition(p.x,p.y,p.z);
     }
   }
-  function createVoice(buffer, point, t, loop, level, offset, finished){
+  function createVoice(buffer, point, t, loop, level, offset, finished, bus=master){
     const source=ctx.createBufferSource(), gain=ctx.createGain();
     source.buffer=buffer;source.loop=loop;gain.gain.value=level;
     let panner=null;
@@ -3092,7 +3269,7 @@ function createArcadeWorldAudio(ctx, master) {
       panner.rolloffFactor=0; // One authored falloff; the node handles direction only.
       source.connect(panner);panner.connect(gain);
     }else source.connect(gain);
-    gain.connect(master);
+    gain.connect(bus);
     const voice={source,gain,panner};
     if(point)position(voice,point,t,false);
     source.onended=()=>{
@@ -3142,13 +3319,13 @@ function createArcadeWorldAudio(ctx, master) {
     }
     for(const [id,voice] of motors)if(voice.last!==token){release(voice,t);motors.delete(id);}
   }
-  function oneShot(buffer,point,level,t){
+  function oneShot(buffer,point,level,t,bus=master){
     // Share the overlap limit across world effects and stop their tails on mute.
     if(pops.size>=10){
       const oldest=pops.values().next().value;
       pops.delete(oldest);release(oldest,t);
     }
-    const voice=createVoice(buffer,point,t,false,level,0,v=>pops.delete(v));
+    const voice=createVoice(buffer,point,t,false,level,0,v=>pops.delete(v),bus);
     pops.add(voice);
   }
   function impact(point){
@@ -3166,8 +3343,8 @@ function createArcadeWorldAudio(ctx, master) {
     const t=ctx.currentTime;
     const d=Math.hypot(point.x-ear.x,point.y-ear.y,point.z-ear.z);
     if(d>=212)return true;
-    const gain=.98/(1+(d/50)**2)*Math.max(0,Math.min(1,(212-d)/56));
-    oneShot(buffer,point,gain,t);
+    const gain=Math.min(1.95, .98*2.45/(1+(d/50)**2)*Math.max(0,Math.min(1,(212-d)/56)));
+    oneShot(buffer,point,gain,t,blastBus);
     return true;
   }
   function quiet(){
@@ -3345,14 +3522,14 @@ function createSound() {
       osc.frequency.setValueAtTime(118, t);
       osc.frequency.exponentialRampToValueAtTime(26, t + 0.52);
       g.gain.setValueAtTime(0.001, t);
-      g.gain.exponentialRampToValueAtTime(0.36, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.59, t + 0.02);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.56);
       osc.connect(g); g.connect(master); osc.start(t); osc.stop(t + 0.58);
       if (noiseBuf) {
         const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
         src.buffer = noiseBuf; f.type = 'lowpass';
         f.frequency.setValueAtTime(920, t); f.frequency.exponentialRampToValueAtTime(110, t + 0.65);
-        ng.gain.setValueAtTime(0.001, t); ng.gain.exponentialRampToValueAtTime(0.45, t + 0.025);
+        ng.gain.setValueAtTime(0.001, t); ng.gain.exponentialRampToValueAtTime(0.72, t + 0.025);
         ng.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
         src.connect(f); f.connect(ng); ng.connect(master); src.start(t); src.stop(t + 0.74);
       }
@@ -3431,7 +3608,7 @@ const $ = s => document.querySelector(s);
 const web = $('#world'), menu = $('#menu'), hud = $('#hud'), dash = $('#dash'), fail = $('#fail');
 const gameModeSel = $('#game-mode'),difficultySel=$('#difficulty'),viewSel=$('#view-select'),viewName=$('#view-name'), quality = $('#quality'), detail = $('#detail'), preset = $('#look'), brightness = $('#brightness');
 const gentle = $('#gentle'), soundSwitch = $('#sound'), statSwitch = $('#stats'), randomSeed = $('#random-seed');
-const impactMarker = $('#impact-marker');
+const impactMarker = $('#impact-marker'), rainSwitch = $('#rain');
 const cross = $('#cross'), results = $('#results'), startBtn = $('#start'), restartBtn = $('#restart');
 const perf = $('#perf'), labButton = $('#test-models');
 
@@ -3446,7 +3623,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 gentle.checked = reduced;
 
 let renderer = null, landscape = null, sun = null, hemi = null, horizon = null, truck = null, nightLamp=null, groundMarks=null, shotScenery=null;
-let droneFactory = null, drones = null, dust = null, fx = null, exhibits = null, scene = null, camera = null;
+let droneFactory = null, drones = null, dust = null, fx = null, rain = null, exhibits = null, scene = null, camera = null;
 let width = 1, height = 1, s = 0, preview = 0, run = null, mode = 'menu', last = 0, hostPaused = false;
 let perfClock = 0, showBanner = 0, hitFlash = 0, missFlash = 0, wash = 0, washColor = '#f8bc84';
 let dustTick = 0, gust = 0, nextHud = 0, nextHover = 0, frames = 0, frameSum = 0;
@@ -3528,6 +3705,7 @@ function applyEnvironment(key) {
   if(!renderer||closedGPU||!landscape)return;
   const superMode=quality.value==='super', state=superMode?envEditor.state():defaultEnvironment;
   envSunOffset=tuneLights({state,superMode,look,renderer,scene,sun,hemi,brightness:Number(brightness.value)});
+  if(rainSwitch.checked && mode!=='test' && preset.value!=='night'){sun.intensity*=.66;hemi.intensity*=.91;}
   atmosphere={...state,anchorAzimuth:superMode?-20:0};
   fogGraph.set(scene.fog,atmosphere);
   if(superMode)landscape.tune(state);
@@ -3626,6 +3804,7 @@ function boot() {
     exhibits = createDisplayCatalog(scene, droneFactory);
     drones = createDronePool(scene, droneFactory, MAX_ACTIVE, detail.value);
     dust=createWheelDust(T,scene,terrainY);
+    rain=createRain(scene,terrainY);
     groundMarks=addTerrainMarks(T,scene,terrainY);
     shotScenery=createShotScenery(T,scene,terrainY);
     fx=createFX(scene,groundMarks);
@@ -3714,6 +3893,7 @@ function enterLab() {
   parkedFrom = { s, turn, preview };
   s = PARK_S; labTime = 0; last = 0;
   mode = 'test';
+  applyEnvironment('rain');
   syncEnvEditor(); menu.hidden = true; hud.hidden = true; dash.hidden = true; perf.hidden = true;
   $('#screenwash').style.opacity = 0;
   dust.clear(); fx.clear(); drones.hideActiveFrom(0); drones.clearWrecks();
@@ -3728,6 +3908,7 @@ function leaveLab() {
   parkedFrom = null; last = 0;
   lab.toggle(false); exhibits.hide(); drones.hideActiveFrom(0);
   uiMode('menu');
+  applyEnvironment('rain');
   perf.hidden = !statSwitch.checked;
   labButton.focus?.();
 }
@@ -4094,7 +4275,13 @@ function updateWorld(dt) {
     horizon.aimLamp(lampDirection,nightLamp.visible?Math.min(3.0,nightLamp.intensity/93*atmosphere.lampSky/100):0);
     horizon.placeOrb(orbDirection(camera,atmosphere,dt,view));
   }
-  if(mode==='play'&&dt>0&&dustQuality.dust>0){
+  const raining=rainSwitch.checked&&!testing;
+  horizon.rain(raining);
+  rain.update(mode==='play'||mode==='menu'?dt:0,{
+    enabled:raining,superMode:drySuper,night:preset.value==='night',eye,
+    heading:cameraForward,lamp:lampDirection,pixelHeight:web.height
+  });
+  if(!raining&&mode==='play'&&dt>0&&dustQuality.dust>0){
     if((dustTick-=dt)<=0){
       dust.wheelPair(truck,velocity);
       dustTick=quality.value==='low'?.32:dustQuality.dust<9?.25:.17;
@@ -4181,6 +4368,11 @@ statSwitch.addEventListener('change', () => {
   frames = 0; frameSum = 0; perfClock = 0;
 });
 
+rainSwitch.addEventListener('change',()=>{
+  if(rainSwitch.checked)dust?.clear();
+  dustTick=0;
+  applyEnvironment('rain');
+});
 for (const f of [quality, preset]) f.addEventListener('change', () => setLook(true));
 gameModeSel.addEventListener('change', refreshRecordBadge);
 detail.addEventListener('change', () => {

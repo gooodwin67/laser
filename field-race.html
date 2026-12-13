@@ -1442,17 +1442,28 @@ function createHorizon(scene) {
           float maria=.73+.18*vnoise(d.xz*257.0+d.y*151.0)+.07*vnoise(d.xy*470.0);
           col+=uSunColor*dMoon*maria*(.75+.42*uSunGlow);
         } else {
-          col += uSunColor * pow(sunDot, 7.0) * 0.34 * uSunGlow;
-          col += uSunColor * pow(sunDot, 48.0) * 0.55 * uSunGlow;
+          vec3 halo = uSunColor * (pow(sunDot,7.0)*.34 + pow(sunDot,48.0)*.55) * uSunGlow;
           if (uEnvCapture > .5) {
             float captureDisk = smoothstep(1.0-.0018*size2,1.0-.0006*size2,sunDot);
-            col += uSunColor * captureDisk * 1.4 * uSunGlow;
+            col += halo + uSunColor * captureDisk * 1.4 * uSunGlow;
           } else {
-            // A softly edged warm disc in display colour, never an overbright white core.
-            float disk = smoothstep(1.0-.00130*size2,1.0-.00104*size2,sunDot);
-            float pale = smoothstep(.59,.83,uSunColor.b);
-            vec3 warmDisk = mix(vec3(.735,.535,.360),vec3(.765,.620,.490),pale);
-            col = mix(col,warmDisk,disk*.93);
+            // Compress only the visible solar glow. Never let the halo outshine the disc.
+            float lift=max(halo.r,max(halo.g,halo.b));
+            float room=max(.0,.785-max(col.r,max(col.g,col.b)));
+            float knee=room*.76;
+            float shoulder=max(.0001,room-knee);
+            float over=max(.0,lift-knee);
+            float displayLift=min(lift,knee)+shoulder*over/(over+shoulder);
+            col+=halo*(displayLift/max(.0001,lift));
+            float solarR2=max(.0,1.0-sunDot)/max(.000008,.00040*size2);
+            float rim=1.0-smoothstep(.64,1.20,solarR2);
+            float core=1.0-smoothstep(.06,.89,solarR2);
+            float pale=smoothstep(.59,.83,uSunColor.b);
+            float glow=exp(-solarR2*.40)*.066*min(uSunGlow+.12,.70);
+            col+=vec3(.88,.63,.36)*glow;
+            vec3 edge=mix(vec3(.761,.613,.414),vec3(.782,.681,.513),pale);
+            vec3 centre=mix(vec3(.852,.769,.654),vec3(.860,.805,.709),pale);
+            col=mix(col,max(col,mix(edge,centre,core)),rim*.95);
           }
         }
 

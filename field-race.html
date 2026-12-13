@@ -1444,12 +1444,15 @@ function createHorizon(scene) {
         } else {
           col += uSunColor * pow(sunDot, 7.0) * 0.34 * uSunGlow;
           col += uSunColor * pow(sunDot, 48.0) * 0.55 * uSunGlow;
-          float disk = smoothstep(1.0-.0018*size2,1.0-.0006*size2,sunDot);
-          if (uEnvCapture > .5) col += uSunColor * disk * 1.4 * uSunGlow;
-          else {
-            // Keep sky lighting and halo; only the projected sun disc is muted.
-            vec3 subduedDisk = mix(uSunColor, vec3(.79,.68,.56), .36) * .22;
-            col = mix(col, subduedDisk, disk * .98);
+          if (uEnvCapture > .5) {
+            float captureDisk = smoothstep(1.0-.0018*size2,1.0-.0006*size2,sunDot);
+            col += uSunColor * captureDisk * 1.4 * uSunGlow;
+          } else {
+            // A softly edged warm disc in display colour, never an overbright white core.
+            float disk = smoothstep(1.0-.00130*size2,1.0-.00104*size2,sunDot);
+            float pale = smoothstep(.59,.83,uSunColor.b);
+            vec3 warmDisk = mix(vec3(.735,.535,.360),vec3(.765,.620,.490),pale);
+            col = mix(col,warmDisk,disk*.93);
           }
         }
 

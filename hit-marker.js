@@ -53,6 +53,16 @@ export function bindHitMarkerVisibility(checkbox) {
   });
 }
 
+// Rehydrate the shared marker preferences for other same-origin game views.
+export function restoreHitMarker(style, visible) {
+  applyStyle(style);
+  applyVisibility(visible !== false);
+  try {
+    localStorage.setItem(storageKey, getHitMarker());
+    localStorage.setItem(visibilityKey, String(isHitMarkerVisible()));
+  } catch {}
+}
+
 applyStyle(readStyle());
 applyVisibility(readVisibility());
 window.addEventListener('storage', event => {

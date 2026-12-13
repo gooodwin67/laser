@@ -1,0 +1,4 @@
+# User-owned local Laser Lab settings
+/laser-settings.json
+/.laser-settings.*.tmp
+/.laser-settings.*.tmp.bak

@@ -104,7 +104,8 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <script type="module" src="../fullscreen.js?local=1"></script>
 <script type="module">
 import { activateLaserControl, isLocalLaserLab } from '../laser-ui.js?local=1';
-import { bindHitMarker, bindHitMarkerVisibility, drawCustomHitMarker, getHitMarker } from '../hit-marker.js?v=2';
+import { bindHitMarker, bindHitMarkerVisibility, drawCustomHitMarker, getHitMarker, isHitMarkerVisible, restoreHitMarker } from '../hit-marker.js?v=3';
+import { configStorageKey, readLegacyConfig, clearLegacyConfig, sanitizeConfig, createSettingsFileClient } from '../laser-settings-file.js';
 const gamePauseButton=document.getElementById('gamePause');
 const shotPreview=document.getElementById('shotPreview');
 const shotPreviewSecond=document.getElementById('shotPreviewSecond');
@@ -253,7 +254,6 @@ const gameChannel=new BroadcastChannel('laser-lab-shots-v1');
 function announceDetector(){
 gameChannel.postMessage({type:'detector-status',running,source:'web',timestamp:Date.now()});
 }
-setInterval(announceDetector,1000);
 
 const video=document.getElementById('camera');
 const overlay=document.getElementById('overlay');
@@ -266,18 +266,36 @@ const hint=document.getElementById('hint');
 const panel=document.getElementById('panel');
 const panelTitle=document.getElementById('panelTitle');
 const panelContent=document.getElementById('panelContent');
-const storageKey='laser-lab-web-v1';
 const defaults={width:640,height:480,frameRate:30,analysisWidth:320,brightness:190,redExcess:45,redChange:28,spotPixels:3,maxSpotPixels:160,debounce:70,repeatAtSamePoint:true,mode:'red',mask:false,digitalZoom:1,zoomCenterX:0.5,zoomCenterY:0.5,offsetX:0,offsetY:0,corners:[],presets:[]};
 defaults.fireMode='pulse';
 defaults.burstInterval=100;
 defaults.gameBrightness=100;
 defaults.twoSpots=false;
-let config={...defaults};
-try{
-const stored=JSON.parse(localStorage.getItem(storageKey)||'{}');
-if(stored.repeatAtSamePoint===undefined&&stored.debounce===220)stored.debounce=defaults.debounce;
-config={...defaults,...stored};
-}catch{}
+let legacyConfig=null;
+try{legacyConfig=readLegacyConfig(localStorage);}catch{}
+const localLaunch=isLocalLaserLab() && new URLSearchParams(location.search).get('local')==='1';
+const portableClient=localLaunch && location.origin==='http://127.0.0.1:8088' ? createSettingsFileClient(defaults) : null;
+let config=sanitizeConfig(legacyConfig,defaults);
+let fileState='missing';
+let fileNotice=legacyConfig
+  ?'Файла пока нет. Загружены прежние настройки браузера.'
+  :'Файла пока нет. Действуют настройки по умолчанию.';
+if(portableClient){
+ toolbar.inert=true;
+ try{
+  const snapshot=await portableClient.read();
+  if(snapshot){
+   config=snapshot.config;
+   restoreHitMarker(snapshot.hitMarker,snapshot.hitMarkerVisible);
+   fileState='ready';
+   fileNotice='Загружено из laser-settings.json.';
+  }
+ }catch(error){
+  fileState='error';
+  config=sanitizeConfig(null,defaults);
+  fileNotice=error.message+' Локальные настройки не удалены.';
+ }finally{toolbar.inert=false;}
+}
 function updateGameBrightness(){
 const value=Number(config.gameBrightness);
 config.gameBrightness=Number.isFinite(value)?Math.min(100,Math.max(5,value)):100;
@@ -344,7 +362,43 @@ tone.connect(toneGain).connect(soundContext.destination);
 tone.start(startedAt);tone.stop(startedAt+0.12);
 }
 document.addEventListener('pointerdown',unlockSound,{once:true});
-const save=()=>localStorage.setItem(storageKey,JSON.stringify(config));
+function save(){
+ if(portableClient&&fileState!=='missing')return; // A saved file is changed only by the explicit button.
+ try{localStorage.setItem(configStorageKey,JSON.stringify(config));}catch{}
+}
+
+function bindPortableSettings(){
+ if(!portableClient)return;
+ const saveFile=document.getElementById('saveSettingsFile');
+ const resetLocal=document.getElementById('resetLocalSettings');
+ const notice=document.getElementById('portableSettingsStatus');
+ const refresh=()=>{
+  saveFile.disabled=fileState==='error';
+  resetLocal.disabled=fileState!=='ready';
+  notice.textContent=fileNotice;
+ };
+ const run=async work=>{
+  saveFile.disabled=resetLocal.disabled=true;
+  notice.textContent='Подожди…';
+  try{await work();}catch(error){fileNotice=error.message;}
+  finally{refresh();}
+ };
+ saveFile.onclick=()=>run(async()=>{
+  await portableClient.save(config,getHitMarker(),isHitMarkerVisible());
+  fileState='ready';
+  fileNotice='Сохранено в laser-settings.json рядом со start-local.cmd.';
+ });
+ resetLocal.onclick=()=>run(async()=>{
+  const snapshot=await portableClient.read();
+  if(!snapshot)throw new Error('Файл не найден. Локальные настройки не сброшены.');
+  clearLegacyConfig(localStorage);
+  location.reload();
+ });
+ refresh();
+}
+const escapePresetName=value=>String(value).replace(/[&<>"']/g,char=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+})[char]);
 function zoomRegion(){
 const zoom=clamp(Number(config.digitalZoom)||1,1,6);
 const halfWidth=0.5/zoom;
@@ -926,6 +980,11 @@ calibration:'Калибровка проекции',zeroing:'Пристрелк�
 panelTitle.textContent=titles[name];
 if(name==='settings'){
 panelContent.innerHTML=
+(portableClient?'<fieldset class="fire-settings"><legend>Настройки в файле</legend>'+
+ '<p id="portableSettingsStatus" role="status"></p><div class="inline">'+
+ '<button id="saveSettingsFile" type="button">Сохранить в файл</button>'+
+ '<button id="resetLocalSettings" type="button">Сбросить локальные настройки</button></div>'+
+ '<p>Сброс вернёт значения из файла и не изменит его. Новые правки попадают в файл только после сохранения.</p></fieldset>':'')+
 setting('Яркость игры, %','gameBrightness',5,100,1,'Затемнение игрового экрана. Можно менять на паузе.')+
 '<label>Вид маркера попадания<select data-hit-marker><option value="red-dot">Бело-красная точка</option><option value="red-ring">Ярко-красное кольцо</option><option value="default">Обычная отметка</option></select></label>'+
 '<label><input type="checkbox" data-hit-marker-visible checked> Показывать прицел<small>Для игры про зомби действует её собственная настройка «Точка выстрела».</small></label>'+
@@ -950,6 +1009,7 @@ setting('Интервал очереди, мс','burstInterval',50,500,10,'Пе�
 '</div></fieldset>'+
 '<h3>Аппаратные параметры</h3><p id="cameraCapabilities">Включи камеру, чтобы посмотреть доступные параметры.</p><div id="deviceControls"></div><button id="restartCamera">Применить режим камеры</button>';
 document.getElementById('restartCamera').onclick=startCamera;
+bindPortableSettings();
 bindHitMarker(panelContent.querySelector('select[data-hit-marker]'));
 bindHitMarkerVisibility(panelContent.querySelector('input[data-hit-marker-visible]'));
 updateFireSettings();
@@ -976,12 +1036,12 @@ document.getElementById('refreshOptics').onclick=renderDeviceControls;
 renderDeviceControls();
 }else if(name==='presets'){
 panelContent.innerHTML='<p>Пресеты сохраняются только в этом браузере. Тестовые значения не гарантируют работу на другой камере.</p>'+
-[...readyPresets,...config.presets].map((preset,index)=>'<button style="display:block;width:100%;margin:7px 0" data-preset="'+index+'">'+preset.name+'</button>').join('')+
+[...readyPresets,...config.presets].map((preset,index)=>'<button style="display:block;width:100%;margin:7px 0" data-preset="'+index+'">'+escapePresetName(preset.name)+'</button>').join('')+
 '<h3>Сохранить текущие настройки</h3><input id="presetName" type="text" placeholder="Например, камера ДОСААФ"><button id="savePreset" style="margin-top:8px">Сохранить пресет</button>';
 document.getElementById('savePreset').onclick=()=>{
-const name=document.getElementById('presetName').value.trim();
+const name=document.getElementById('presetName').value.trim().slice(0,100);
 if(!name)return;
-const {presets,corners,offsetX,offsetY,...settings}=config;
+const {presets,corners,calibrationDestinations,offsetX,offsetY,...settings}=config;
 config.presets.push({...settings,name});save();openPanel('presets');openPanel('presets');
 };
 panelContent.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
@@ -1154,6 +1214,10 @@ function connectNativeMenu() {
   socket.addEventListener('close', () => setTimeout(connectNativeMenu, 2500));
 }
 connectNativeMenu();
-if (isLocalLaserLab() && new URLSearchParams(location.search).get('local') === '1') startCamera();
+setInterval(announceDetector,1000);
+if (localLaunch){
+ startCamera();
+ if(fileState==='error')displayHint(fileNotice);
+}
 </script>
 </body></html>

@@ -1080,6 +1080,19 @@ function createLandscape(scene, { look = 'sunset', quality = 'balanced' } = {}) 
   const farTrees=isSuper?Array.from({length:q.variants},(_,i)=>farTree(T,i,style)):[];
   const treeLODMat=isSuper?new T.MeshLambertMaterial({vertexColors:true}):null;
   if(isSuper)for(const m of [soil,plant,treeMat,leafMat,poleMat,insulatorMat,gravelMat])setMatte(m);
+  const foliageFill={value:0};
+  if(isSuper)for(const m of [treeMat,leafMat]){
+    const compile=m.onBeforeCompile,cache=m.customProgramCacheKey();
+    m.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      shader.uniforms.uFoliageFill=foliageFill;
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nuniform float uFoliageFill;')
+        .replace('#include <lights_fragment_end>',
+          '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse = max(reflectedLight.indirectDiffuse, diffuseColor.rgb * uFoliageFill);');
+    };
+    m.customProgramCacheKey=()=>cache+'|forest-sky-fill-v1';
+  }
   const bushGeo = isSuper ? bushAsset(style) : null;
   const grass=tuftAsset(style,false);
   if(isSuper)grass.scale(.83,.46,.83);
@@ -1258,8 +1271,14 @@ function createLandscape(scene, { look = 'sunset', quality = 'balanced' } = {}) 
 
   return {
     root,
-    tune(state){
+    tune(state,wet=false){
       if(!isSuper)return;
+      // These maps are already dark and were multiplied by dark vertex colors too.
+      // Compensate on the two vegetation materials only; keep leaf texture, shading and matte finish.
+      const night=look==='night';
+      treeMat.color.setScalar(night?(wet?3.05:2.75):(wet?5.3:3.9));
+      leafMat.color.setScalar(night?(wet?2.4:2.15):(wet?3.35:2.45));
+      foliageFill.value=night?(wet?.12:.095):(wet?.53:.39);
       layerMask=state;turf.strength.value=state.grass?1:0;
       for(const tile of tiles.values())showTile(tile);
       soil.normalScale.setScalar(.85*state.groundNormal/100);
@@ -3708,7 +3727,7 @@ function applyEnvironment(key) {
   if(rainSwitch.checked && mode!=='test' && preset.value!=='night'){sun.intensity*=.66;hemi.intensity*=.91;}
   atmosphere={...state,anchorAzimuth:superMode?-20:0};
   fogGraph.set(scene.fog,atmosphere);
-  if(superMode)landscape.tune(state);
+  if(superMode)landscape.tune(state,rainSwitch.checked&&mode!=='test');
   dustQuality=superMode?{...q,dust:state.dust}:q;
   if(dustQuality.dust===0)dust.clear();
   if(['look','reset','azimuth','elevation','clouds','skyGlow','sunSize'].includes(key)){

@@ -97,7 +97,7 @@ body.range-frost,body.biathlon-winter{background-image:linear-gradient(#0a101b20
 <summary>Выбор игры</summary>
 <nav aria-label="Режимы тира">
 <a href="../arcade/">✦ Неоновая аркада — 10 игр</a>
-<a href="../field-race.html">Полевой рейс · мышь или касание</a>
+<a id="open-field-race" href="../field-race.html?input=laser">Полевой рейс · лазер или мышь</a>
 <a href="?mode=arcade">Laser Arcade</a>
 <a href="?mode=popups">Быстрые мишени</a>
 <a href="?mode=ducks">Утиная заводь</a>
@@ -647,6 +647,12 @@ function connectExtraInput(shoot, status) {
 }
 
 
+if (window.parent !== window) {
+  document.getElementById('open-field-race').addEventListener('click', event => {
+    event.preventDefault();
+    window.parent.postMessage({type:'laser-game-select', game:'field-race'}, location.origin);
+  });
+}
 const currentLink = Array.from(document.querySelectorAll('#gamePicker a')).find(link=>link.search===(location.search||'?mode=arcade'));
 currentLink?.setAttribute('aria-current','page');
 if (!Object.hasOwn(extraModes, mode)) {

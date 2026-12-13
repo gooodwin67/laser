@@ -99,6 +99,7 @@ h1>span{color:var(--accent)}
 .outline{background:#2c3b39;color:var(--ink);border:1px solid var(--line)}
 #full{min-width:45px;padding:9px;font-size:18px}
 
+#leave-field-race{margin-top:8px;min-height:36px;font-size:12px}
 .microcopy{display:flex;flex-wrap:wrap;gap:4px 12px;margin:11px 0 0;font-size:10px;color:#bcc8bd}
 .results{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 12px;gap:6px}
 .results>div{border:1px solid var(--line);border-radius:7px;padding:7px 8px;font-size:10px;color:var(--dim);background:#15202199}
@@ -403,7 +404,8 @@ THE SOFTWARE.
       <button id="test-models" class="outline" type="button" title="Стенд просмотра моделей">Тест</button>
       <button id="restart" class="outline" type="button" hidden>Сначала</button>
     </div>
-    <p id="controls" class="microcopy">Мышь / Тап · сбить врага <span>Esc · пауза</span> <span>F · полный экран</span> <span>M · звук</span></p>
+    <p id="controls" class="microcopy"><span id="input-help">Мышь / Тап · сбить врага</span> <span>Esc · пауза</span> <span>F · полный экран</span> <span>M · звук</span></p>
+    <button id="leave-field-race" class="outline" type="button" hidden>← К играм Laser Lab</button>
     <p id="fail" role="status" hidden></p>
   </section>
   <div class="rightnote" aria-hidden="true">
@@ -3092,7 +3094,7 @@ gentle.checked = reduced;
 
 let renderer = null, landscape = null, sun = null, hemi = null, horizon = null, truck = null, nightLamp=null, groundMarks=null;
 let droneFactory = null, drones = null, dust = null, fx = null, exhibits = null, scene = null, camera = null;
-let width = 1, height = 1, s = 0, preview = 0, run = null, mode = 'menu', last = 0;
+let width = 1, height = 1, s = 0, preview = 0, run = null, mode = 'menu', last = 0, hostPaused = false;
 let perfClock = 0, showBanner = 0, hitFlash = 0, missFlash = 0, wash = 0, washColor = '#f8bc84';
 let dustTick = 0, gust = 0, nextHud = 0, nextHover = 0, frames = 0, frameSum = 0;
 let turn = 0, velocity = 14.9, look = LOOKS.sunset, q = QUALITY.balanced, ptr = null, closedGPU = false;
@@ -3422,7 +3424,7 @@ function spawnHitText(p, text, isMiss = false) {
 }
 
 function displayCursor(test = false) {
-  if (!ptr || mode !== 'play' || envEditor.isFrozen()) return;
+  if (!ptr || mode !== 'play' || hostPaused || envEditor.isFrozen()) return;
   if (test) cross.dataset.ready = String(Boolean(drones.pick(ptr.u,ptr.v,camera,[landscape.root,truck],difficultySel.value==='easy',width,height)));
   cross.dataset.shot = String(hitFlash > 0);
   cross.dataset.miss = String(missFlash > 0);
@@ -3439,13 +3441,14 @@ web.addEventListener('pointerleave', () => {
   ptr = null;
   document.body.classList.remove('has-pointer');
 });
-web.addEventListener('pointerdown', ev => {
-  if (mode !== 'play' || ev.button !== 0 || envEditor.isFrozen()) return;
-  ev.preventDefault();
-  ptr = screenPos(ev);
-  const isTouch = ev.pointerType === 'touch';
-  if (!isTouch) document.body.classList.add('has-pointer');
-  const selected = drones.pick(ptr.u,ptr.v,camera,[landscape.root,truck],difficultySel.value==='easy',width,height);
+function canPlayShot() {
+  return mode === 'play' && !hostPaused && !envEditor.isFrozen();
+}
+
+function playShot(point) {
+  if (!canPlayShot() || !Number.isFinite(point.u) || !Number.isFinite(point.v) ||
+      point.u < 0 || point.u > 1 || point.v < 0 || point.v > 1) return;
+  const selected = drones.pick(point.u,point.v,camera,[landscape.root,truck],difficultySel.value==='easy',width,height);
   const result = pulseShot(run, selected);
   if (!result) return;
 
@@ -3454,21 +3457,106 @@ web.addEventListener('pointerdown', ev => {
     const hitPos = drones.spawnWreck(result.target);
     if (hitPos) fx.spawnHitSparks(hitPos);
     sound.cue('hit');
-    spawnHitText(ptr, '+' + result.points, false);
+    spawnHitText(point, '+' + result.points, false);
   } else if(result.kind==='armor'){
     hitFlash=.10;
     const pos=drones.effectPoint(result.target);
     if(pos)fx.spawnHitSparks(pos);
     sound.cue('hit');
-    spawnHitText(ptr,'Броня · '+result.remaining+' из 3',false);
+    spawnHitText(point,'Броня · '+result.remaining+' из 3',false);
   }else{
     missFlash = 0.18;
     sound.cue('miss');
-    spawnHitText(ptr, 'МИМО', true);
+    spawnHitText(point, 'МИМО', true);
   }
   displayCursor(true);
   writeHUD();
+}
+
+web.addEventListener('pointerdown', ev => {
+  if (ev.button !== 0 || !canPlayShot()) return;
+  ev.preventDefault();
+  ptr = screenPos(ev);
+  if (ev.pointerType !== 'touch') document.body.classList.add('has-pointer');
+  playShot(ptr);
 });
+
+async function enableLaserLabInput() {
+  // Opening the single HTML file directly has no external dependencies.
+  if (!['http:', 'https:'].includes(location.protocol) ||
+      new URLSearchParams(location.search).get('input') !== 'laser') return;
+
+  const { activateHostControl, activateLaserControl, hostBlocksLaserInput, onHostGamePause, isLocalLaserLab }
+    = await import('./laser-ui.js?local=1');
+  const embedded = window.parent !== window;
+  if (embedded) {
+    const back = $('#leave-field-race');
+    back.hidden = false;
+    back.addEventListener('click', () => window.parent.postMessage({type:'laser-game-exit'}, location.origin));
+    onHostGamePause(paused => {
+      hostPaused = paused;
+      last = 0;
+      if (paused) sound.tick(0, 0, false);
+    });
+  }
+  put($('#input-help'), 'Лазер / Мышь / Тап · сбить врага');
+
+  function receiveShot(data) {
+    if (data?.type !== 'shot' || hostPaused || hostBlocksLaserInput()) return;
+    const {x, y} = data;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) return;
+    const activate = data.activateControls !== false;
+    if (activateHostControl(x, y, activate) || activateLaserControl(x, y, document, activate)) return;
+
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    const clientX = Math.min(x * w, w - .01), clientY = Math.min(y * h, h - .01);
+    if (document.elementFromPoint(clientX, clientY) !== web) return;
+    playShot(screenPos({clientX, clientY}));
+  }
+
+  let channel, socket, reconnect, webRunning = false, webHeartbeat = 0, connected = false;
+  function connectNative() {
+    try { socket = new WebSocket('ws://127.0.0.1:8765'); } catch { return; }
+    socket.addEventListener('message', ({data}) => {
+      // Prefer the browser detector when both detector services are running.
+      if (webRunning && Date.now() - webHeartbeat < 4000) return;
+      let shot;
+      try { shot = JSON.parse(data); } catch { return; }
+      receiveShot(shot);
+    });
+    socket.addEventListener('close', retryNative);
+  }
+  function retryNative() {
+    if (connected) reconnect = setTimeout(connectNative, 2500);
+  }
+  function connect() {
+    if (connected) return;
+    connected = true;
+    webRunning = false;
+    try {
+      channel = new BroadcastChannel('laser-lab-shots-v1');
+      channel.addEventListener('message', ({data}) => {
+        if (data?.source !== 'web') return;
+        if (data.type === 'detector-status' || data.type === 'shot') {
+          webRunning = data.type === 'shot' || data.running === true;
+          webHeartbeat = Date.now();
+        }
+        receiveShot(data);
+      });
+    } catch { /* Mouse and the local detector are still available. */ }
+    if (isLocalLaserLab()) connectNative();
+  }
+  window.addEventListener('pagehide', () => {
+    connected = false;
+    channel?.close();
+    clearTimeout(reconnect);
+    socket?.removeEventListener('close', retryNative);
+    socket?.close();
+  });
+  window.addEventListener('pageshow', connect);
+  connect();
+}
 
 function writeHUD() {
   if (!run) return;
@@ -3640,7 +3728,7 @@ function updateWorld(dt) {
 function tick(now) {
   if (closedGPU || !renderer) return;
   requestAnimationFrame(tick);
-  if (document.hidden) { last = 0; return; }
+  if (document.hidden || hostPaused) { last = 0; return; }
   const raw = last ? (now - last) * 0.001 : 0.0167;
   const dt = Math.min(0.09, Math.max(0, raw));
   last = now;
@@ -3731,6 +3819,7 @@ function startApp() {
   boot();
   if (renderer && !closedGPU) requestAnimationFrame(tick);
 }
+enableLaserLabInput().catch(error => console.warn('Ввод Laser Lab не подключён; мышь и касание работают.', error));
 if (document.readyState === 'complete') startApp();
 else window.addEventListener('load', startApp, { once: true });
 </script>

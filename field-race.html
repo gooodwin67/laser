@@ -99,7 +99,15 @@ h1>span{color:var(--accent)}
 .outline{background:#2c3b39;color:var(--ink);border:1px solid var(--line)}
 #full{min-width:45px;padding:9px;font-size:18px}
 
-#leave-field-race{margin-top:8px;min-height:36px;font-size:12px}
+#laser-lab-controls{
+  position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));
+  z-index:11;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:calc(100% - 24px);pointer-events:none;
+}
+#laser-lab-controls button{pointer-events:auto;font:650 13px system-ui,Arial,sans-serif;color:#effaff;background:#182a3bea;border:1px solid #658199;border-radius:8px;padding:8px 12px;min-height:38px}
+body.play #laser-lab-controls{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 77px)}
+body.play #laser-lab-menu,#model-lab:not([hidden]) ~ #laser-lab-controls{display:none}
+body:has(#laser-lab-controls:not([hidden])) #menu{padding-bottom:calc(max(12px,env(safe-area-inset-bottom)) + 50px)}
+@media(max-width:480px){#laser-lab-controls button{font-size:12px;padding:7px 10px}}
 .microcopy{display:flex;flex-wrap:wrap;gap:4px 12px;margin:11px 0 0;font-size:10px;color:#bcc8bd}
 .results{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 12px;gap:6px}
 .results>div{border:1px solid var(--line);border-radius:7px;padding:7px 8px;font-size:10px;color:var(--dim);background:#15202199}
@@ -405,7 +413,6 @@ THE SOFTWARE.
       <button id="restart" class="outline" type="button" hidden>Сначала</button>
     </div>
     <p id="controls" class="microcopy"><span id="input-help">Мышь / Тап · сбить врага</span> <span>Esc · пауза</span> <span>F · полный экран</span> <span>M · звук</span></p>
-    <button id="leave-field-race" class="outline" type="button" hidden>← К играм Laser Lab</button>
     <p id="fail" role="status" hidden></p>
   </section>
   <div class="rightnote" aria-hidden="true">
@@ -469,6 +476,11 @@ THE SOFTWARE.
     <small id="env-status" role="status" aria-live="polite"></small>
   </div>
 </aside>
+<nav id="laser-lab-controls" aria-label="Laser Lab" hidden>
+  <button id="laser-lab-menu" type="button" hidden>Настройки тира</button>
+  <button id="fullscreen-toggle" type="button" aria-keyshortcuts="F" hidden>На весь экран</button>
+  <button id="leave-field-race" type="button">К играм</button>
+</nav>
 <script type="module">
 import {VIEWS,viewById,newComposition,configureLamp,installDistanceFog} from "gravel/view-atmosphere.mjs";
 import {addTerrainMarks} from "gravel/terrain-marks.mjs";
@@ -3481,18 +3493,35 @@ web.addEventListener('pointerdown', ev => {
   playShot(ptr);
 });
 
+const inLaserLab = ['http:', 'https:'].includes(location.protocol) &&
+  new URLSearchParams(location.search).get('input') === 'laser';
+
+async function mountLaserLabControls() {
+  if (!inLaserLab) return;
+  const embedded = window.parent !== window;
+  const controls = $('#laser-lab-controls');
+  const menuButton = $('#laser-lab-menu');
+  controls.hidden = false;
+  menuButton.hidden = !embedded;
+  if (embedded) menuButton.addEventListener('click', () =>
+    window.parent.postMessage({type:'laser-game-pause-request'}, location.origin));
+  $('#leave-field-race').addEventListener('click', () => {
+    if (embedded) window.parent.postMessage({type:'laser-game-exit'}, location.origin);
+    else location.href = './web-detector/';
+  });
+  // Use the same host fullscreen toggle as the other Laser Lab games.
+  await import('./fullscreen.js?local=1');
+  $('#full').hidden = !$('#fullscreen-toggle').hidden;
+}
+
 async function enableLaserLabInput() {
   // Opening the single HTML file directly has no external dependencies.
-  if (!['http:', 'https:'].includes(location.protocol) ||
-      new URLSearchParams(location.search).get('input') !== 'laser') return;
+  if (!inLaserLab) return;
 
   const { activateHostControl, activateLaserControl, hostBlocksLaserInput, onHostGamePause, isLocalLaserLab }
     = await import('./laser-ui.js?local=1');
   const embedded = window.parent !== window;
   if (embedded) {
-    const back = $('#leave-field-race');
-    back.hidden = false;
-    back.addEventListener('click', () => window.parent.postMessage({type:'laser-game-exit'}, location.origin));
     onHostGamePause(paused => {
       hostPaused = paused;
       last = 0;
@@ -3786,6 +3815,11 @@ brightness.addEventListener('input', () => {
 });
 
 function full() {
+  const labButton = $('#fullscreen-toggle');
+  if (inLaserLab && !labButton.hidden) {
+    labButton.click();
+    return;
+  }
   const p = document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.();
   p?.catch(() => {});
 }
@@ -3820,6 +3854,7 @@ function startApp() {
   if (renderer && !closedGPU) requestAnimationFrame(tick);
 }
 enableLaserLabInput().catch(error => console.warn('Ввод Laser Lab не подключён; мышь и касание работают.', error));
+mountLaserLabControls().catch(error => console.warn('Кнопка полного экрана Laser Lab недоступна.', error));
 if (document.readyState === 'complete') startApp();
 else window.addEventListener('load', startApp, { once: true });
 </script>

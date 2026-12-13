@@ -700,7 +700,9 @@ function trackOpticalPair(mask,width,height,time,burst,repeat){
 
 function publishOpticalPoint(raw,timestamp,activate,mapped=mapPoint(raw),spotId){
 lastShotTime=timestamp;shots++;
-playShotSound();
+const inFieldRace=embeddedGame?.dataset.game==='field-race'&&!gamePaused&&
+  embeddedGame.contentDocument?.body?.classList.contains('play');
+if(!inFieldRace)playShotSound();
 if(laserCalibrationStage>=0){
 laserCalibrationPoints[laserCalibrationStage]=raw;
 if(!laserCalibrationHits.children[laserCalibrationStage]){

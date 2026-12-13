@@ -1,0 +1,51 @@
+{
+    "format":  "laser-lab-settings-v1",
+    "config":  {
+                   "width":  640,
+                   "height":  480,
+                   "frameRate":  30,
+                   "analysisWidth":  320,
+                   "brightness":  26,
+                   "redExcess":  7,
+                   "redChange":  17,
+                   "spotPixels":  1,
+                   "maxSpotPixels":  325,
+                   "debounce":  0,
+                   "repeatAtSamePoint":  false,
+                   "mode":  "red",
+                   "mask":  false,
+                   "digitalZoom":  1,
+                   "zoomCenterX":  0.5,
+                   "zoomCenterY":  0.5,
+                   "offsetX":  0,
+                   "offsetY":  0,
+                   "corners":  [
+                                   {
+                                       "x":  0.18424721189591078,
+                                       "y":  0.1449814126394052
+                                   },
+                                   {
+                                       "x":  0.6965613382899628,
+                                       "y":  0.12546468401486988
+                                   },
+                                   {
+                                       "x":  0.7244423791821561,
+                                       "y":  0.6431226765799256
+                                   },
+                                   {
+                                       "x":  0.1737918215613383,
+                                       "y":  0.6719330855018587
+                                   }
+                               ],
+                   "presets":  [
+
+                               ],
+                   "fireMode":  "burst",
+                   "burstInterval":  50,
+                   "gameBrightness":  100,
+                   "twoSpots":  false,
+                   "calibrationDestinations":  null
+               },
+    "hitMarker":  "red-dot",
+    "hitMarkerVisible":  true
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Laser Lab — Web Camera Control</title>
-<link rel="stylesheet" href="../hit-marker.css?v=2">
+<link rel="stylesheet" href="../hit-marker.css?v=3">
 <style>
 :root{font:14px system-ui,Arial,sans-serif;color:#e8f2ff;color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080e}
@@ -19,9 +19,9 @@ body.game-mode:not(.game-paused) #toolbar,body.game-mode:not(.game-paused) #foot
 body.game-paused #mask{z-index:2}
 body.game-paused #overlay{z-index:3;background:transparent}
 #gamePause{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3}
-#shotPreview{position:fixed;width:26px;height:26px;border:2px solid #62ff9a;border-radius:50%;box-shadow:0 0 0 2px #081523;transform:translate(-50%,-50%);pointer-events:none;z-index:22}
+#shotPreview,#shotPreviewSecond{position:fixed;width:26px;height:26px;border:2px solid #62ff9a;border-radius:50%;box-shadow:0 0 0 2px #081523;transform:translate(-50%,-50%);pointer-events:none;z-index:22}
 body.game-paused #toolbar{z-index:4}
-body.laser-calibration #gamePause,body.laser-calibration #shotPreview{display:none}
+body.laser-calibration #gamePause,body.laser-calibration #shotPreview,body.laser-calibration #shotPreviewSecond{display:none}
 #mask{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:none;pointer-events:none;z-index:0}#overlay{z-index:1}
 #toolbar{position:fixed;top:12px;left:12px;right:12px;display:flex;gap:7px;flex-wrap:wrap;z-index:2;pointer-events:none}
 button{font:inherit;background:#182a3bea;color:#effaff;border:1px solid #43617b;border-radius:9px;padding:9px 13px;cursor:pointer;pointer-events:auto}
@@ -69,7 +69,7 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <video id="camera" autoplay playsinline muted></video><canvas id="overlay"></canvas><canvas id="mask"></canvas>
 <div id="gameLoading" hidden><span>Загрузка игры…</span><button id="cancelGameLoad" type="button">К играм</button></div>
 <button id="gamePause" type="button" hidden>Пауза</button>
-<div id="shotPreview" hidden aria-hidden="true"></div>
+<div id="shotPreview" hidden aria-hidden="true"></div><div id="shotPreviewSecond" hidden aria-hidden="true"></div>
 <div id="toolbar"><button id="cameraButton">▶ Камера</button><button data-menu="presets">Пресеты</button><button data-menu="settings">Настройки</button><button data-menu="optics">🔎 Оптика / Зум</button><button data-menu="calibration">Калибровка</button><button data-menu="zeroing">Пристрелка</button><button id="showMask">Маска</button><button id="compareMask" type="button" title="Кадр анализа с подсветкой маски. Жёлтый — активные пиксели, голубой — кандидаты.">Кадр + маска</button><button id="viewButton">🎮 Игры</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><span id="status">Камера выключена</span></div>
 <section id="gameChoice" hidden>
 <strong>Выбери игру</strong>
@@ -107,6 +107,7 @@ import { activateLaserControl, isLocalLaserLab } from '../laser-ui.js?local=1';
 import { bindHitMarker, bindHitMarkerVisibility, drawCustomHitMarker, getHitMarker } from '../hit-marker.js?v=2';
 const gamePauseButton=document.getElementById('gamePause');
 const shotPreview=document.getElementById('shotPreview');
+const shotPreviewSecond=document.getElementById('shotPreviewSecond');
 const toolbar=document.getElementById('toolbar');
 const resumeButton=document.createElement('button');
 resumeButton.textContent='Продолжить игру';
@@ -270,6 +271,7 @@ const defaults={width:640,height:480,frameRate:30,analysisWidth:320,brightness:1
 defaults.fireMode='pulse';
 defaults.burstInterval=100;
 defaults.gameBrightness=100;
+defaults.twoSpots=false;
 let config={...defaults};
 try{
 const stored=JSON.parse(localStorage.getItem(storageKey)||'{}');
@@ -290,6 +292,8 @@ const readyPresets=[
 let cameraStream=null,cameraTrack=null,previousRed=null,previousRedExcess=null;
 let previousQualified=null,heldSpot=null;
 let burstSpot=null,burstMisses=0;
+let dualSpots=[],dualKind=null,dualScan;
+const recentDualShots=[];
 let running=false,runToken=0,frameCounter=0,processedCounter=0,shots=0;
 let framesStart=performance.now(),processedStart=performance.now(),cameraFps=0,processedFps=0;
 let lastShotTime=-Infinity,lastShot=null,activePanel='',calibrationStage=-1,zeroingStage=0,showMask=config.mask;
@@ -424,8 +428,7 @@ matrix.push([0,0,0,x,y,1,-targetY*x,-targetY*y]);vector.push(targetY);
 }
 return solveLinearSystem(matrix,vector);
 }
-function mapPoint(raw){
-const transform=homography(config.corners);
+function mapPoint(raw,transform=homography(config.corners)){
 if(!transform)return {x:raw.x+config.offsetX,y:raw.y+config.offsetY};
 const denominator=transform[6]*raw.x+transform[7]*raw.y+1;
 if(Math.abs(denominator)<1e-8)return null;
@@ -501,15 +504,29 @@ document.addEventListener('fullscreenchange',()=>{
 if(!document.fullscreenElement&&laserCalibrationStage>=0)
 finishLaserCalibration('Полноэкранная калибровка отменена');
 });
-function renderOverlay(){
-const point=lastShot?.mapped;
-const showPreview=(clicksBlocked||gamePaused||showsGameShotPreview())&&Number.isFinite(point?.x)&&Number.isFinite(point?.y)&&
-point.x>=0&&point.x<=1&&point.y>=0&&point.y<=1&&performance.now()-lastShot.time<700;
-shotPreview.hidden=!showPreview;
-if(showPreview){
-shotPreview.style.left=percent(point.x);
-shotPreview.style.top=percent(point.y);
+function showShotPreview(element,shot,now,showOnScreen){
+const point=shot?.mapped;
+const visible=showOnScreen&&Number.isFinite(point?.x)&&Number.isFinite(point?.y)&&
+  point.x>=0&&point.x<=1&&point.y>=0&&point.y<=1&&now-shot.time<700;
+element.hidden=!visible;
+if(visible){element.style.left=percent(point.x);element.style.top=percent(point.y);}
+return visible;
 }
+function drawOpticalTrace(shot,now,hasPreview){
+if(!shot||now-shot.time>=700||(hasPreview&&getHitMarker()!=='default'))return;
+const point=rawToScreen(shot.raw);
+if(!drawCustomHitMarker(context,point.x,point.y,13,3)){
+context.beginPath();context.strokeStyle=shot.accepted?'#62ff9a':'#ff637a';context.lineWidth=3;
+context.arc(point.x,point.y,13,0,Math.PI*2);context.stroke();
+}
+}
+function renderOverlay(){
+const dual=config.twoSpots&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage&&recentDualShots.length>0;
+const first=dual?recentDualShots[0]:lastShot;
+const second=dual?recentDualShots[1]:null;
+const now=performance.now(),showOnScreen=clicksBlocked||gamePaused||showsGameShotPreview();
+const firstPreview=showShotPreview(shotPreview,first,now,showOnScreen);
+const secondPreview=showShotPreview(shotPreviewSecond,second,now,showOnScreen);
 const viewport=geometry();
 context.clearRect(0,0,viewport.width,viewport.height);
 if(calibrationStage>=0 || (activePanel==='calibration'&&config.corners.length===4)){
@@ -523,12 +540,9 @@ context.stroke();
 points.forEach((point,index)=>{context.beginPath();context.arc(point.x,point.y,7,0,Math.PI*2);context.fill();context.fillText(String(index+1),point.x+12,point.y-10);});
 }
 }
-if(!gameMode&&lastShot&&performance.now()-lastShot.time<700&&(!showPreview||getHitMarker()==='default')){
-const point=rawToScreen(lastShot.raw);
-if(!drawCustomHitMarker(context,point.x,point.y,13,3)){
-context.beginPath();context.strokeStyle=lastShot.accepted?'#62ff9a':'#ff637a';context.lineWidth=3;
-context.arc(point.x,point.y,13,0,Math.PI*2);context.stroke();
-}
+if(!gameMode){
+drawOpticalTrace(first,now,firstPreview);
+drawOpticalTrace(second,now,secondPreview);
 }
 }
 function showsGameShotPreview(){
@@ -540,6 +554,127 @@ const point=lastShot?.mapped;
 footer.textContent='Камера: '+cameraFps.toFixed(1)+' FPS | Анализ: '+processedFps.toFixed(1)+' FPS | Выстрелов: '+shots+
 '\nПоследний: '+(point?percent(point.x)+' × '+percent(point.y):'—')+
 ' | Отступ: '+config.offsetX.toFixed(4)+' / '+config.offsetY.toFixed(4);
+}
+// Track two projected light spots by position, not by player identity.
+function trackOpticalPair(mask,width,height,time,burst,repeat){
+ const min=config.spotPixels,max=config.maxSpotPixels;
+ if(dualScan?.visited.length!==mask.length){
+   dualScan={visited:new Uint8Array(mask.length),queue:new Int32Array(mask.length)};
+ }
+ const {visited,queue}=dualScan;
+ visited.fill(0);
+ const transform=homography(config.corners),spots=[];
+ let split=false;
+ function scan(freshOnly){
+   for(let index=0;index<mask.length;index++){
+     if(visited[index]||(freshOnly?mask[index]!==3:!mask[index]))continue;
+     let front=0,size=1,fresh=0,sumX=0,sumY=0;
+     queue[0]=index;visited[index]=1;
+     while(front<size){
+       const pixel=queue[front++],x=pixel%width,y=Math.floor(pixel/width);
+       sumX+=x;sumY+=y;
+       if(mask[pixel]>1)fresh++;
+       for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
+         if(!row&&!col)continue;
+         const tx=x+col,ty=y+row;
+         if(tx<0||tx>=width||ty<0||ty>=height)continue;
+         const next=ty*width+tx;
+         if(!visited[next]&&(freshOnly?mask[next]===3:mask[next]!==0)){
+           visited[next]=1;queue[size++]=next;
+         }
+       }
+     }
+     if(size>max){
+       // A broad bright backdrop must not swallow a small fresh spot.
+       if(!freshOnly&&fresh>=min){
+         split=true;
+         for(let i=0;i<size;i++)if(mask[queue[i]]===2)mask[queue[i]]=3;
+       }
+       continue;
+     }
+     if(size<min)continue;
+     const x=sumX/size,y=sumY/size,raw={x:(x+.5)/width,y:(y+.5)/height};
+     const mapped=mapPoint(raw,transform);
+     if(!mapped||!Number.isFinite(mapped.x)||!Number.isFinite(mapped.y)||
+        mapped.x<0||mapped.x>1||mapped.y<0||mapped.y>1)continue;
+     spots.push({x,y,raw,mapped,size,fresh:fresh>=min});
+   }
+ }
+ scan(false);
+ if(split){visited.fill(0);scan(true);}
+
+ const release=burst?2:1, radius=burst?width*.10:Math.max(3,Math.round(width/80));
+ const interval=Math.max(0,Number(burst?config.burstInterval:config.debounce)||0);
+ const takenSpots=new Set(),takenTracks=new Set(),matches=[],events=[];
+ for(const track of dualSpots){
+   for(const spot of spots){
+     if(track.misses>=release&&!spot.fresh)continue;
+     const distance=Math.hypot(track.x-spot.x,track.y-spot.y);
+     if(distance<=radius)matches.push({track,spot,distance,stale:track.misses>=release});
+   }
+ }
+ matches.sort((a,b)=>a.stale-b.stale||a.distance-b.distance);
+ function update(track,spot){
+   const started=track.misses>=release;
+   if(started)track.fired=false;
+   track.x=spot.x;track.y=spot.y;track.misses=0;
+   const eligible=burst?(started?spot.fresh:true):spot.fresh&&(!repeat||!track.fired);
+   if(eligible&&((burst&&started)||time-track.last>=interval)){
+     track.last=time;track.fired=true;
+     events.push({...spot,activate:!burst||started,id:track.id});
+   }
+   takenTracks.add(track);takenSpots.add(spot);
+ }
+ for(const {track,spot} of matches)
+   if(!takenTracks.has(track)&&!takenSpots.has(spot))update(track,spot);
+ for(const track of dualSpots)
+   if(!takenTracks.has(track))track.misses=Math.min(release,track.misses+1);
+
+ for(const spot of spots.filter(s=>s.fresh&&!takenSpots.has(s)).sort((a,b)=>b.size-a.size)){
+   if(takenTracks.size>=2)break;
+   let track=dualSpots.find(t=>!takenTracks.has(t)&&t.misses>=release);
+   if(!track&&dualSpots.length<2){
+     track={id:dualSpots.length+1,misses:release,last:-Infinity};
+     dualSpots.push(track);
+   }
+   if(!track)break;
+   track.last=-Infinity;
+   update(track,spot);
+ }
+ return events;
+}
+
+function publishOpticalPoint(raw,timestamp,activate,mapped=mapPoint(raw),spotId){
+lastShotTime=timestamp;shots++;
+playShotSound();
+if(laserCalibrationStage>=0){
+laserCalibrationPoints[laserCalibrationStage]=raw;
+if(!laserCalibrationHits.children[laserCalibrationStage]){
+const destination=laserCalibrationDestinations[laserCalibrationStage];
+const hit=document.createElement('span');
+hit.className='calibration-hit';
+hit.style.left=percent(destination.x);
+hit.style.top=percent(destination.y);
+laserCalibrationHits.append(hit);
+}
+const firstShot=laserCalibrationNext.disabled;
+laserCalibrationNext.disabled=false;
+laserCalibrationPrompt.textContent='Можно выстрелить повторно. Нажми «'+laserCalibrationNext.textContent+'», чтобы подтвердить последний выстрел.';
+if(firstShot)laserCalibrationNext.focus({preventScroll:true});
+return true;
+}
+lastShot={raw,mapped,time:performance.now(),accepted:true};
+if(spotId)recentDualShots[spotId-1]=lastShot;
+if(!clicksBlocked&&!gamePaused&&mapped&&Number.isFinite(mapped.x)&&Number.isFinite(mapped.y)){
+if(!gameMode||!gameLoading.hidden){if(activate)activateLaserControl(mapped.x,mapped.y);}
+else{
+gameChannel.postMessage({type:'shot',x:mapped.x,y:mapped.y,
+timestamp:Date.now(),source:'web',activateControls:activate,...(spotId?{spotId}:{}),
+previewOnHost:showsGameShotPreview()});
+}
+}
+if(zeroingStage===1||zeroingStage===2){displayHint('Последний выстрел №'+shots+' сохранён. Можешь стрелять ещё. Когда готов — щёлкни мышью по точке прицеливания.');zeroingStage=2;}
+return false;
 }
 function processImage(timestamp){
 if(!running||video.readyState<2)return;
@@ -562,10 +697,13 @@ const currentRedExcess=new Int16Array(pixelCount);
 const activeMask=new Uint8Array(pixelCount);
 const burst=config.fireMode==='burst'&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
 // In games, a moving edge can create a small fresh patch inside a much larger bright region.
-const groupCandidates=burst||(gameMode&&laserCalibrationStage<0);
+const dual=config.twoSpots===true&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
+const groupCandidates=dual||burst||(gameMode&&laserCalibrationStage<0);
 const repeat=config.repeatAtSamePoint&&!burst;
 if(!previousRed){previousQualified=null;heldSpot=null;burstSpot=null;burstMisses=0;}
 if(!burst){burstSpot=null;burstMisses=0;}
+const kind=dual?(burst?'burst':repeat?'repeat':'pulse'):null;
+if(!previousRed||kind!==dualKind){dualSpots=[];dualKind=kind;recentDualShots.length=0;}
 const qualified=repeat?new Uint8Array(pixelCount):null;
 const maskCandidates=showMask||compareMask?new Uint8Array(pixelCount):null;
 const contrastRadius=Math.max(3,Math.round(processingWidth/100));
@@ -604,6 +742,15 @@ else if(groupCandidates&&candidate)activeMask[index]=1;
 previousRed=currentRed;
 previousRedExcess=currentRedExcess;
 previousQualified=qualified;
+if(dual){
+ const events=trackOpticalPair(activeMask,processingWidth,processingHeight,timestamp,burst,repeat);
+ let controlUsed=false;
+ for(const {raw,mapped,activate,id} of events){
+   const trigger=activate&&!controlUsed;
+   publishOpticalPoint(raw,timestamp,trigger,mapped,id);
+   if(trigger)controlUsed=true;
+ }
+}else{
 const spotRadius=Math.max(3,Math.round(processingWidth/80));
 if(repeat&&heldSpot){
 let litPixels=0;
@@ -658,42 +805,15 @@ else if(++burstMisses>=2){burstSpot=null;burstMisses=2;}
 }
 if(best&&(burstStarted||timestamp-lastShotTime>=(burst?config.burstInterval:config.debounce))){
 if(repeat)heldSpot={x:Math.round(best.x),y:Math.round(best.y)};
-lastShotTime=timestamp;shots++;
-playShotSound();
 const raw={x:(best.x+0.5)/processingWidth,y:(best.y+0.5)/processingHeight};
-if(laserCalibrationStage>=0){
-laserCalibrationPoints[laserCalibrationStage]=raw;
-if(!laserCalibrationHits.children[laserCalibrationStage]){
-const destination=laserCalibrationDestinations[laserCalibrationStage];
-const hit=document.createElement('span');
-hit.className='calibration-hit';
-hit.style.left=percent(destination.x);
-hit.style.top=percent(destination.y);
-laserCalibrationHits.append(hit);
+if(publishOpticalPoint(raw,timestamp,!burst||burstStarted))return;
 }
-const firstShot=laserCalibrationNext.disabled;
-laserCalibrationNext.disabled=false;
-laserCalibrationPrompt.textContent='Можно выстрелить повторно. Нажми «'+laserCalibrationNext.textContent+'», чтобы подтвердить последний выстрел.';
-if(firstShot)laserCalibrationNext.focus({preventScroll:true});
-return;
-}
-const mapped=mapPoint(raw);
-lastShot={raw,mapped,time:performance.now(),accepted:true};
-if(!clicksBlocked&&!gamePaused&&mapped&&Number.isFinite(mapped.x)&&Number.isFinite(mapped.y)){
-if(!gameMode||!gameLoading.hidden){if(!burst||burstStarted)activateLaserControl(mapped.x,mapped.y);}
-else{
-gameChannel.postMessage({type:'shot',x:mapped.x,y:mapped.y,
-timestamp:Date.now(),source:'web',activateControls:!burst||burstStarted,
-previewOnHost:showsGameShotPreview()});
-}
-}
-if(zeroingStage===1||zeroingStage===2){displayHint('Последний выстрел №'+shots+' сохранён. Можешь стрелять ещё. Когда готов — щёлкни мышью по точке прицеливания.');zeroingStage=2;}
 }
 if(showMask||compareMask){
 const output=maskContext.createImageData(processingWidth,processingHeight);
 if(compareMask)output.data.set(pixels);
 for(let index=0;index<pixelCount;index++){
-const value=activeMask[index]===2||(burst&&activeMask[index])?255:maskCandidates[index]?96:0;
+const value=activeMask[index]>=2||(burst&&activeMask[index])?255:maskCandidates[index]?96:0;
 if(compareMask&&!value)continue;
 output.data[index*4]=compareMask&&value===96?0:value;
 output.data[index*4+1]=compareMask?255:value;
@@ -821,6 +941,7 @@ setting('Минимум пикселей','spotPixels',1,40,1,'Фильтр од
 setting('Максимум пикселей','maxSpotPixels',10,800,1,'Не считать большие изменения освещения лазером.')+
 '<fieldset class="fire-settings"><legend>Стрельба лазером</legend>'+
 selectSetting('Тип лазера','fireMode',[{name:'Короткие импульсы',value:'pulse'},{name:'Очередь при удержании',value:'burst'}],'Выбери режим по тому, как работает курок.')+
+'<label><input type="checkbox" data-key="twoSpots" '+(config.twoSpots?'checked':'')+'> Два лазера одновременно<small>Обе световые точки должны быть различимы на кадре. Интервал считается отдельно для каждой точки.</small></label>'+
 '<div data-fire-settings="pulse">'+
 '<label><input type="checkbox" data-key="repeatAtSamePoint" '+(config.repeatAtSamePoint?'checked':'')+'> Повторные выстрелы в одну точку<small>Новый импульс засчитывается после погасания точки, даже если рост красного слабый.</small></label>'+
 setting('Интервал выстрелов, мс','debounce',0,1000,10,'Минимальная пауза между отдельными импульсами.')+

@@ -1,8 +1,8 @@
-:root[data-hit-marker-visible="false"] :is(#shotPreview, #laserDot, .calibration-hit) {
+:root[data-hit-marker-visible="false"] :is(#shotPreview, #shotPreviewSecond, #laserDot, .calibration-hit) {
   visibility: hidden;
 }
 
-:root[data-hit-marker="red-ring"] :is(#shotPreview, #laserDot, #shot-marker, .calibration-hit) {
+:root[data-hit-marker="red-ring"] :is(#shotPreview, #shotPreviewSecond, #laserDot, #shot-marker, .calibration-hit) {
   border-color: #ff0038;
 }
 
@@ -10,7 +10,7 @@
   background: transparent;
 }
 
-:root[data-hit-marker="red-dot"] :is(#shotPreview, #laserDot, #shot-marker, .calibration-hit) {
+:root[data-hit-marker="red-dot"] :is(#shotPreview, #shotPreviewSecond, #laserDot, #shot-marker, .calibration-hit) {
   width: 32px;
   height: 32px;
   border: 0;

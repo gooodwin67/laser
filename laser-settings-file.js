@@ -1,6 +1,7 @@
 export const settingsFormat = 'laser-lab-settings-v1';
 export const configStorageKey = 'laser-lab-web-v1';
-const markerStyles = new Set(['default', 'red-ring', 'red-dot']);
+const markerStyles = new Set(['default', 'red-ring', 'red-dot', 'tiny-dot', 'none']);
+const markerColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : '#64e6ff';
 const limit = 262144;
 
 const isObject = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -63,6 +64,7 @@ export function clearLegacyConfig(storage) {
   storage.removeItem(configStorageKey);
   storage.removeItem('laser-lab-hit-marker');
   storage.removeItem('laser-lab-show-hit-marker');
+  storage.removeItem('laser-lab-hit-marker-color');
 }
 
 function settingsSnapshot(raw, defaults) {
@@ -74,6 +76,7 @@ function settingsSnapshot(raw, defaults) {
     config:sanitizeConfig(raw.config,defaults),
     hitMarker:markerStyles.has(raw.hitMarker) ? raw.hitMarker : markerStyles.has(raw.config.hitMarker) ? raw.config.hitMarker : 'red-dot',
     hitMarkerVisible:raw.hitMarkerVisible !== false,
+    hitMarkerColor:markerColor(raw.hitMarkerColor),
   };
 }
 
@@ -116,8 +119,8 @@ export function createSettingsFileClient(defaults, fetcher = globalThis.fetch) {
       const result=await request('GET');
       return result === null ? null : settingsSnapshot(result,defaults);
     },
-    async save(config,hitMarker,hitMarkerVisible){
-      const snapshot=settingsSnapshot({format:settingsFormat,config,hitMarker,hitMarkerVisible},defaults);
+    async save(config,hitMarker,hitMarkerVisible,hitMarkerColor){
+      const snapshot=settingsSnapshot({format:settingsFormat,config,hitMarker,hitMarkerVisible,hitMarkerColor},defaults);
       const response=await request('POST',encodeSettings(snapshot));
       if (response?.saved !== true) throw new Error('Локальный сервер не подтвердил запись файла.');
     }

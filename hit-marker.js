@@ -1,6 +1,40 @@
 const storageKey = 'laser-lab-hit-marker';
 const visibilityKey = 'laser-lab-show-hit-marker';
-const styles = ['default', 'red-ring', 'red-dot'];
+const styles = ['default', 'red-ring', 'red-dot', 'tiny-dot', 'none'];
+const colorKey = 'laser-lab-hit-marker-color';
+const defaultColor = '#64e6ff';
+const cleanColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : defaultColor;
+
+function readColor() {
+  try { return cleanColor(localStorage.getItem(colorKey)); } catch { return defaultColor; }
+}
+
+export function getHitMarkerColor() {
+  return cleanColor(document.documentElement.dataset.hitMarkerColor);
+}
+
+function applyColor(color) {
+  color = cleanColor(color);
+  const root = document.documentElement;
+  root.dataset.hitMarkerColor = color;
+  root.style.setProperty('--laser-hit-marker-color', color);
+  for (const input of document.querySelectorAll('input[data-hit-marker-color]')) input.value = color;
+}
+
+export function bindHitMarkerColor(input) {
+  input.value = getHitMarkerColor();
+  syncColorRows();
+  const update = () => {
+    applyColor(input.value);
+    try { localStorage.setItem(colorKey, getHitMarkerColor()); } catch {}
+  };
+  input.addEventListener('input', update);
+  input.addEventListener('change', update);
+}
+
+function syncColorRows() {
+  for (const row of document.querySelectorAll('[data-hit-marker-color-row]')) row.hidden = getHitMarker() !== 'tiny-dot';
+}
 
 function readStyle() {
   try {
@@ -16,6 +50,7 @@ function applyStyle(style) {
   for (const select of document.querySelectorAll('select[data-hit-marker]')) {
     select.value = getHitMarker();
   }
+  syncColorRows();
 }
 
 export function getHitMarker() {
@@ -23,6 +58,15 @@ export function getHitMarker() {
 }
 
 export function bindHitMarker(select) {
+  // Older same-origin game menus must still represent a preference set in Laser Lab.
+  for (const [value, label] of [['tiny-dot','Маленькая цветная точка'],['none','Без маркера']]) {
+    if (!Array.from(select.options).some(option => option.value === value)) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
+  }
   select.value = getHitMarker();
   select.addEventListener('change', () => {
     applyStyle(select.value);
@@ -54,29 +98,38 @@ export function bindHitMarkerVisibility(checkbox) {
 }
 
 // Rehydrate the shared marker preferences for other same-origin game views.
-export function restoreHitMarker(style, visible) {
+export function restoreHitMarker(style, visible, color = defaultColor) {
+  applyColor(color);
   applyStyle(style);
   applyVisibility(visible !== false);
   try {
     localStorage.setItem(storageKey, getHitMarker());
     localStorage.setItem(visibilityKey, String(isHitMarkerVisible()));
+    localStorage.setItem(colorKey, getHitMarkerColor());
   } catch {}
 }
 
+applyColor(readColor());
 applyStyle(readStyle());
 applyVisibility(readVisibility());
 window.addEventListener('storage', event => {
   if (event.key === storageKey || event.key === null) applyStyle(readStyle());
   if (event.key === visibilityKey || event.key === null) applyVisibility(readVisibility());
+  if (event.key === colorKey || event.key === null) applyColor(readColor());
 });
 
 export function drawCustomHitMarker(context, x, y, radius, lineWidth = 2) {
   if (!isHitMarkerVisible()) return true;
   const style = getHitMarker();
   if (style === 'default') return false;
+  if (style === 'none') return true;
   context.save();
   context.beginPath();
-  if (style === 'red-ring') {
+  if (style === 'tiny-dot') {
+    context.fillStyle = getHitMarkerColor();
+    context.arc(x, y, 3, 0, Math.PI * 2);
+    context.fill();
+  } else if (style === 'red-ring') {
     context.arc(x, y, radius, 0, Math.PI * 2);
     context.strokeStyle = '#ff0038';
     context.lineWidth = lineWidth;

@@ -18,3 +18,17 @@
   z-index: 101;
   background: radial-gradient(circle closest-side, #fff 14%, #ffb8d2 21%, #ff0038 27% 44%, #ff003800);
 }
+
+/* Marker appearance only. Calibration target and its completion dots are separate. */
+:root[data-hit-marker="none"] :is(#shotPreview, #shotPreviewSecond, #laserDot, #shot-marker) {
+  visibility: hidden !important;
+}
+:root[data-hit-marker="tiny-dot"] :is(#shotPreview, #shotPreviewSecond, #laserDot, #shot-marker) {
+  width: 6px;
+  height: 6px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
+  background: var(--laser-hit-marker-color, #64e6ff);
+}
+:root[data-hit-marker="none"] #overlay { cursor: default; }

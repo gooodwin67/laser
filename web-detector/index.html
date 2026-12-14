@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Laser Lab — Web Camera Control</title>
-<link rel="stylesheet" href="../hit-marker.css?v=3">
+<link rel="stylesheet" href="../hit-marker.css?v=4">
 <style>
 :root{font:14px system-ui,Arial,sans-serif;color:#e8f2ff;color-scheme:dark}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080e}
@@ -36,6 +36,11 @@ button:hover{background:#29445c}button.active{border-color:#50c9ff;background:#1
 .fire-settings label:has(input[type=checkbox]) input{accent-color:#3dbaff;margin:0 6px 0 0}
 label{display:block;margin:14px 0;font-weight:600}label small{display:block;font-size:11px;color:#a9bed1;line-height:1.4;font-weight:400;margin:3px 0 7px}
 input[type=range]{width:100%;accent-color:#3dbaff}select,input[type=text]{width:100%;background:#091522;color:#fff;border:1px solid #435c70;border-radius:7px;padding:9px}
+[data-hit-marker-color-row][hidden]{display:none}
+.marker-color-controls{display:flex;gap:12px;align-items:center;margin-top:8px}
+.marker-color-controls input{width:3.3rem;height:2rem;padding:2px;cursor:pointer}
+.marker-color-controls i{display:grid;place-items:center;width:42px;height:26px;border:1px solid #435c70;border-radius:6px;background:#1f242a}
+.marker-color-controls i:after{content:'';width:6px;height:6px;border-radius:50%;background:var(--laser-hit-marker-color)}
 .inline{display:flex;gap:6px;flex-wrap:wrap}.inline button{flex:1}
 #footer{position:fixed;bottom:12px;left:12px;max-width:70%;background:#081523df;border-radius:10px;padding:10px 12px;font:12px monospace;white-space:pre-line;z-index:2;pointer-events:none}
 #hint{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:#061526e9;padding:12px 18px;border:1px solid #3d91c2;border-radius:10px;z-index:2;display:none;text-align:center}
@@ -106,8 +111,8 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <script type="module" src="../fullscreen.js?local=1"></script>
 <script type="module">
 import { activateLaserControl, isLocalLaserLab } from '../laser-ui.js?local=1';
-import { bindHitMarker, bindHitMarkerVisibility, drawCustomHitMarker, getHitMarker, isHitMarkerVisible, restoreHitMarker } from '../hit-marker.js?v=3';
-import { configStorageKey, readLegacyConfig, clearLegacyConfig, sanitizeConfig, createSettingsFileClient } from '../laser-settings-file.js';
+import { bindHitMarker, bindHitMarkerColor, bindHitMarkerVisibility, drawCustomHitMarker, getHitMarker, getHitMarkerColor, isHitMarkerVisible, restoreHitMarker } from '../hit-marker.js?v=4';
+import { configStorageKey, readLegacyConfig, clearLegacyConfig, sanitizeConfig, createSettingsFileClient } from '../laser-settings-file.js?v=2';
 const gamePauseButton=document.getElementById('gamePause');
 const shotPreview=document.getElementById('shotPreview');
 const shotPreviewSecond=document.getElementById('shotPreviewSecond');
@@ -195,7 +200,7 @@ viewButton.classList.add('active');
 const target=selectedMode==='zombie'
   ?new URL('../zombie/?input=laser',location.href).href
   :selectedMode==='field-race'
-  ?new URL('../field-race.html?input=laser',location.href).href
+  ?new URL('../field-race.html?input=laser&build=smooth',location.href).href
   :selectedMode==='workshop-07'
   ?new URL('../workshop-07.html?input=laser',location.href).href
   :selectedMode==='volleyball'
@@ -290,7 +295,7 @@ if(portableClient){
   const snapshot=await portableClient.read();
   if(snapshot){
    config=snapshot.config;
-   restoreHitMarker(snapshot.hitMarker,snapshot.hitMarkerVisible);
+   restoreHitMarker(snapshot.hitMarker,snapshot.hitMarkerVisible,snapshot.hitMarkerColor);
    fileState='ready';
    fileNotice='Загружено из laser-settings.json.';
   }
@@ -388,7 +393,7 @@ function bindPortableSettings(){
   finally{refresh();}
  };
  saveFile.onclick=()=>run(async()=>{
-  await portableClient.save(config,getHitMarker(),isHitMarkerVisible());
+  await portableClient.save(config,getHitMarker(),isHitMarkerVisible(),getHitMarkerColor());
   fileState='ready';
   fileNotice='Сохранено в laser-settings.json рядом со start-local.cmd.';
  });
@@ -564,7 +569,7 @@ finishLaserCalibration('Полноэкранная калибровка отме
 });
 function showShotPreview(element,shot,now,showOnScreen){
 const point=shot?.mapped;
-const visible=showOnScreen&&Number.isFinite(point?.x)&&Number.isFinite(point?.y)&&
+const visible=showOnScreen&&isHitMarkerVisible()&&getHitMarker()!=='none'&&Number.isFinite(point?.x)&&Number.isFinite(point?.y)&&
   point.x>=0&&point.x<=1&&point.y>=0&&point.y<=1&&now-shot.time<700;
 element.hidden=!visible;
 if(visible){element.style.left=percent(point.x);element.style.top=percent(point.y);}
@@ -757,7 +762,11 @@ const pixelCount=processingWidth*processingHeight;
 const currentRed=new Uint8Array(pixelCount);
 const currentRedExcess=new Int16Array(pixelCount);
 const activeMask=new Uint8Array(pixelCount);
-const burst=config.fireMode==='burst'&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
+// The game switch only selects the host's existing optical event mode while Field Race is active.
+const fieldRaceBurst=embeddedGame?.dataset.game==='field-race'&&!gamePaused&&
+  embeddedGame.contentDocument?.body?.classList.contains('play')
+  ? embeddedGame.contentDocument.getElementById('fr-burst')?.checked : undefined;
+const burst=(fieldRaceBurst??(config.fireMode==='burst'))&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
 // In games, a moving edge can create a small fresh patch inside a much larger bright region.
 const dual=config.twoSpots===true&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
 const groupCandidates=dual||burst||(gameMode&&laserCalibrationStage<0);
@@ -994,7 +1003,8 @@ panelContent.innerHTML=
  '<button id="resetLocalSettings" type="button">Сбросить локальные настройки</button></div>'+
  '<p>Сброс вернёт значения из файла и не изменит его. Новые правки попадают в файл только после сохранения.</p></fieldset>':'')+
 setting('Яркость игры, %','gameBrightness',5,100,1,'Затемнение игрового экрана. Можно менять на паузе.')+
-'<label>Вид маркера попадания<select data-hit-marker><option value="red-dot">Бело-красная точка</option><option value="red-ring">Ярко-красное кольцо</option><option value="default">Обычная отметка</option></select></label>'+
+'<label>Вид маркера попадания<select data-hit-marker><option value="red-dot">Бело-красная точка</option><option value="red-ring">Ярко-красное кольцо</option><option value="default">Обычная отметка</option><option value="tiny-dot">Маленькая цветная точка</option><option value="none">Без маркера</option></select></label>'+
+'<label data-hit-marker-color-row hidden>Цвет маленькой точки<span class="marker-color-controls"><input type="color" data-hit-marker-color value="#64e6ff"><i aria-hidden="true"></i></span></label>'+
 '<label><input type="checkbox" data-hit-marker-visible checked> Показывать прицел<small>Для игры про зомби действует её собственная настройка «Точка выстрела».</small></label>'+
 selectSetting('Режим обнаружения','mode',[{name:'Красный лазер',value:'red'},{name:'Яркая точка',value:'bright'}],'Цветовой режим детектора. Яркий режим удобен на затемнённом изображении.')+
 selectSetting('Захват: ширина','width',[{name:'640',value:640},{name:'1280',value:1280},{name:'1920',value:1920}],'Это разрешение самой камеры, не анализа. Для изменения перезапусти камеру.')+
@@ -1019,6 +1029,7 @@ setting('Интервал очереди, мс','burstInterval',50,500,10,'Пе�
 document.getElementById('restartCamera').onclick=startCamera;
 bindPortableSettings();
 bindHitMarker(panelContent.querySelector('select[data-hit-marker]'));
+bindHitMarkerColor(panelContent.querySelector('input[data-hit-marker-color]'));
 bindHitMarkerVisibility(panelContent.querySelector('input[data-hit-marker-visible]'));
 updateFireSettings();
 renderDeviceControls();

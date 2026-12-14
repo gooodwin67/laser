@@ -380,6 +380,13 @@ THE SOFTWARE.
 #fr-trial-fields #fr-trial-unlimited{width:17px;height:17px;accent-color:#c3d6a0;margin:0}
 .fr-trial-help{display:block;grid-column:1/-1;color:#c5cfb6;font-size:.70rem;line-height:1.26}
 #fr-trial-fields :disabled{opacity:.52}
+.fr-scenic-row{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;align-items:center;margin:10px 0 2px;padding:8px 10px;border:1px solid #53667169;background:#14232775;border-radius:8px}
+.fr-scenic-row label{display:flex;align-items:center;gap:7px;min-width:0;font-size:12px;line-height:1.2;color:#edf0e7}
+.fr-scenic-row label:nth-child(2){justify-content:space-between}
+.fr-scenic-row input[type=number]{width:58px;min-height:31px;background:#111b20;color:#fff;border:1px solid #6c7d80;border-radius:6px;padding:4px 5px}
+.fr-scenic-row input[type=checkbox]{accent-color:#e4b85c}
+.fr-scenic-row small{grid-column:1/-1;color:#c1cbd0;font-size:11px;line-height:1.25}
+@media(max-width:410px){.fr-scenic-row{gap:6px 8px;padding:7px}.fr-scenic-row label{font-size:11px}.fr-scenic-row input[type=number]{width:49px}}
 </style>
 </head>
 <body>
@@ -478,6 +485,11 @@ THE SOFTWARE.
     <section id="fr-trial" aria-label="Настройки своего сценария" hidden>
 <p>«По очереди» ждёт, пока предыдущая цель уйдёт, затем выдерживает паузу. «Через интервал» выпускает цели независимо. Чем меньше время финального сближения, тем быстрее цель приближается.</p><div id="fr-trial-fields"></div>
 </section>
+<div class="fr-scenic-row">
+  <label for="fr-scenic-cinema"><input id="fr-scenic-cinema" type="checkbox"> Объёмные взрывы</label>
+  <label for="fr-scenic-rate">Взрывов в минуту <input id="fr-scenic-rate" type="number" min="0" max="60" step="1" value="8" inputmode="numeric"></label>
+  <small>0 отключает взрывы окружения. Частота действует и с галочкой, и без неё.</small>
+</div>
 <div class="toggles">
       <label><input id="random-seed" type="checkbox" checked> Случайный порядок целей</label>
       <label><input id="gentle" type="checkbox"> Мягкая камера</label>
@@ -2220,7 +2232,7 @@ function makeSoftSpriteTex() {
 /* Система эффектов: искры при попадании, шлейф дыма при падении, огненный взрыв на земле */
 function createFX(scene,groundMarks) {
   const puffTex = makeSoftSpriteTex();
-  const particles = Array.from({ length: 140 }, () => {
+  const particles = Array.from({ length: 180 }, () => {
     const mat = new T.SpriteMaterial({ map: puffTex, color: '#ffffff', depthWrite: false, transparent: true, opacity: 0 });
     const sprite = new T.Sprite(mat);
     sprite.visible = false;
@@ -2231,16 +2243,6 @@ function createFX(scene,groundMarks) {
       s0: 0.5, s1: 2, op: 0.7, gravity: 0, drag: 0.98,
       c0: new T.Color('#fff'), c1: new T.Color('#222')
     };
-  });
-
-  const rings = Array.from({ length: 8 }, () => {
-    const geo = new T.RingGeometry(0.65, 1, 28);
-    geo.rotateX(-PI / 2);
-    const mat = new T.MeshBasicMaterial({ color: '#ffca7a', transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false });
-    const mesh = new T.Mesh(geo, mat);
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, mat, active: false, age: 0, life: 0.55, maxScale: 10 };
   });
 
   const flashLight = new T.PointLight('#ff9a3c', 0, 55, 1.8);
@@ -2266,6 +2268,8 @@ function createFX(scene,groundMarks) {
     p.s0 = opts.s0;
     p.s1 = opts.s1;
     p.op = opts.op;
+    p.aspect = opts.aspect??1;
+    p.mat.rotation=opts.rotation??0;
     p.gravity = opts.gravity ?? 0;
     p.drag = opts.drag ?? 0.96;
     p.c0.set(opts.c0);
@@ -2282,14 +2286,20 @@ function createFX(scene,groundMarks) {
       }
     },
     spawnHitSparks(pos) {
-      emit({ pos, vel: new T.Vector3(0, 0.4, 0), life: 0.22, s0: 1.2, s1: 3.4, op: 0.95, c0: '#fff6cc', c1: '#ff9642', additive: true });
-      for (let i = 0; i < 10; i++) {
-        const vel = new T.Vector3((Math.random() - 0.5) * 9, 1 + Math.random() * 5, (Math.random() - 0.5) * 9);
-        emit({ pos, vel, life: 0.35 + Math.random() * 0.25, s0: 0.42, s1: 0.08, op: 0.95, gravity: -12, drag: 0.95, c0: '#ffe399', c1: '#ff5e2b', additive: true });
+      // A brief warm point flash, then visible orange shards and irregular, fading smoke.
+      emit({pos,vel:new T.Vector3(0,.35,0),life:.13,s0:.64,s1:1.55,op:.78,c0:'#ffc477',c1:'#f9753d',additive:true});
+      for(let i=0;i<27;i++){
+        const angle=Math.random()*TAU, spread=2+Math.random()*7, long=i%3!==0;
+        const vel=new T.Vector3(Math.cos(angle)*spread,(Math.random()-.30)*5.5,Math.sin(angle)*spread);
+        emit({pos,vel,life:.27+Math.random()*.42,s0:.11+Math.random()*.17,s1:.045,op:.96,
+          aspect:long?2.1+Math.random()*1.7:1,rotation:angle,gravity:-7.9,drag:.966,c0:i%5?'#ffd18d':'#fff0bd',c1:'#f65b27',additive:true});
       }
-      for (let i = 0; i < 4; i++) {
-        const vel = new T.Vector3((Math.random() - 0.5) * 2.5, 0.8 + Math.random() * 1.4, (Math.random() - 0.5) * 2.5);
-        emit({ pos, vel, life: 0.8 + Math.random() * 0.4, s0: 0.7, s1: 2.3, op: 0.55, gravity: 0.6, drag: 0.94, c0: '#494745', c1: '#1d1c1b' });
+      for(let i=0;i<10;i++){
+        const a=Math.random()*TAU, spread=.7+Math.random()*2.2;
+        const vel=new T.Vector3(Math.cos(a)*spread,.65+Math.random()*2.05,Math.sin(a)*spread);
+        emit({pos,vel,life:.78+Math.random()*.88,s0:.43+Math.random()*.44,s1:1.6+Math.random()*1.65,
+          op:i%4===0?.37:.56,aspect:.85+Math.random()*.40,rotation:a,gravity:.25,drag:.972,
+          c0:i%3===0?'#776351':'#4c4845',c1:'#292827'});
       }
     },
     spawnSmokePuff(pos) {
@@ -2305,11 +2315,6 @@ function createFX(scene,groundMarks) {
       groundMarks?.addImpact(pos);
       flashLight.position.set(pos.x, pos.y + 2.2, pos.z);
       flashPower = 38;
-
-      const ring = rings.find(r => !r.active) ?? rings[0];
-      ring.active = true; ring.age = 0; ring.life = 0.52; ring.maxScale = 13.2;
-      ring.mesh.position.set(pos.x, pos.y + 0.18, pos.z);
-      ring.mesh.visible = true;
 
       for (let i = 0; i < 8; i++) {
         const vel = new T.Vector3((Math.random() - 0.5) * 6, 1.5 + Math.random() * 6, (Math.random() - 0.5) * 6);
@@ -2342,24 +2347,15 @@ function createFX(scene,groundMarks) {
         p.pos.addScaledVector(p.vel, dt);
         p.sprite.position.copy(p.pos);
         const sc = lerp(p.s0, p.s1, ease(t));
-        p.sprite.scale.set(sc, sc, 1);
+        p.sprite.scale.set(sc*p.aspect, sc, 1);
         p.mat.color.copy(p.c0).lerp(p.c1, t);
         p.mat.opacity = p.op * (1 - t) * Math.min(1, t * 10);
       }
-      for (const r of rings) {
-        if (!r.active) continue;
-        r.age += dt;
-        if (r.age >= r.life) { r.active = false; r.mesh.visible = false; continue; }
-        const t = r.age / r.life;
-        const sc = lerp(0.8, r.maxScale, 1 - (1 - t) * (1 - t));
-        r.mesh.scale.set(sc, sc, sc);
-        r.mat.opacity = (1 - t) * 0.72;
-      }
+
     },
     clear() {
       flashPower = 0; flashLight.intensity = 0;
       for (const p of particles) { p.active = false; p.sprite.visible = false; }
-      for (const r of rings) { r.active = false; r.mesh.visible = false; }
     }
   };
 }
@@ -4281,6 +4277,8 @@ function replayFX(frame,deliberate=false){
     if(frame.type==='hit'){
       fx.spawnHitSparks(replayPoint);
       if(deliberate)sound.impact(replayPoint);
+    }else if(frame.type==='scenic-field'){
+      frFx?.showScenic(replayPoint,frame.kind,deliberate);
     }else if(frame.type==='blast'){
       fx.spawnExplosion(replayPoint);
       if(deliberate)sound.explosion(frame.kind,replayPoint);
@@ -4312,7 +4310,7 @@ function seekReplay(at,pause=true){
   replayWatch.t=t;replayWatch.cameraJump=true;replayWatch.smoke=0;
   fx.clear();groundMarks.clear();roadWake.clear();shotScenery.clear();
   frFx?.clear();frScenery?.clear();
-  let since=Math.max(-.001,t-2.45);
+  let since=Math.max(-.001,t-6.1);
   replayTape.forEvents(since,t,e=>{if(e.type==='pulse')return;fx.update(e.t-since);frFx?.age(e.t-since,web.height);replayFX(e);since=e.t;});
   fx.update(Math.max(0,t-since));frFx?.age(Math.max(0,t-since),web.height);
   updateReplayUI(replayTape.sample(t));
@@ -4543,7 +4541,7 @@ function boot() {
     shotScenery=createShotScenery(T,scene,terrainY);
     fx=createFX(scene,groundMarks);
 
-    frFx=createExpeditionFX({T,scene,terrainY,flags:FRLabs,framePoint:frRoadPoint,map:()=>frMap().id,thump:p=>sound.explosion('enemy_1',new T.Vector3(p.x,p.y,p.z))});
+    frFx=createExpeditionFX({T,scene,terrainY,flags:FRLabs,framePoint:frRoadPoint,roadCenter:roadX,map:()=>frMap().id,volumeFactory:createScenicVolume,onScenic:(p,data)=>replayTape?.event(run.clock,'scenic-field',p,data),thump:p=>sound.explosion('enemy_1',new T.Vector3(p.x,p.y,p.z))});
     frScenery=createExpeditionScenery({T,scene,roadX,terrainY,widthScale,map:()=>frMap().id,flags:FRLabs,framePoint:frRoadPoint});
     frWater=createFrWater(T,scene);
 
@@ -4674,7 +4672,7 @@ function begin() {
   s=0;preview=0;velocity=16;turn=-Math.atan(bendAt(0));
   nextHud = 0; nextHover = 0; wash = 0; hitFlash = 0; missFlash = 0; gust = 0;
   if(needsMap)setLook(true);
-  frFx.clear();frScenery.clear();
+  frFx.clear(seed);frScenery.clear();
   groundMarks?.clear();
   shotScenery.clear();
   $('#hitlayer').replaceChildren();
@@ -4954,7 +4952,7 @@ function stateFrame(dt) {
     fx.update(dt);
     shotScenery.update(dt);
 
-    frFx.update(dt,s,run.clock,{raining:rainSwitch.checked,quality:quality.value,pixelHeight:web.height});
+    frFx.update(dt,s,run.clock,{raining:rainSwitch.checked,quality:quality.value,pixelHeight:web.height,options:frScenicOptions.read()});
     if ((nextHud -= dt) <= 0) { writeHUD(); nextHud = 0.14; }
     sound.tick(velocity, m.rough, true);
   } else if (mode === 'menu') {
@@ -5088,6 +5086,7 @@ function tick(now) {
     }
     if(skyUpdateAt&&performance.now()>=skyUpdateAt){skyUpdateAt=0;horizon.refresh(renderer);}
     updateFrZones();
+    frFx?.visual(camera);
     renderer.render(scene,camera);
     if ((nextHover -= dt) <= 0) { displayCursor(true); nextHover = 0.075; }
   } catch (e) {
@@ -5198,6 +5197,202 @@ web.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   blocked('Браузер потерял графический контекст. Обнови страницу для повторного запуска.');
 });
+
+/* Playback clock for decorative bursts in the game. It never advances or modifies the race rules. */
+const FR_SCENIC_DEFAULT=8, FR_SCENIC_MAX=60;
+function frScenicRate(raw,fallback=FR_SCENIC_DEFAULT){
+  if(raw===''||raw==null||!Number.isFinite(Number(raw)))return fallback;
+  return Math.max(0,Math.min(FR_SCENIC_MAX,Math.round(Number(raw))));
+}
+function frScenicRandom(seed){
+  let s=(Number(seed)>>>0)||113;
+  return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+}
+function frScenicPlan(seed=1707){
+  const rr=frScenicRandom(seed^0x871bc57d);
+  let rate=null, epoch=0, index=0, next=Infinity;
+  function setNext(){
+    // One random time inside each slot: fixed count per full minute, variable spacing.
+    next=rate>0?epoch+(index+.15+rr()*.70)*60/rate:Infinity;
+  }
+  return {
+    through(clock,requested,fire){
+      if(!Number.isFinite(clock)||clock<0)return;
+      const n=frScenicRate(requested);
+      if(rate!==n){epoch=rate===null?0:clock;rate=n;index=0;setNext();}
+      // Skip obsolete visuals after a large jump; don't play a pile of effects at once.
+      if(rate&&clock-next>2.5){
+        index=Math.max(index,Math.floor((clock-1.6-epoch)*rate/60));setNext();
+      }
+      while(clock>=next){
+        if(clock-next<2.5)fire(next);
+        index++;setNext();
+      }
+    },
+    next:()=>next,
+  };
+}
+function frScenicPositions(seed=1707){
+  const rr=frScenicRandom(seed^0x17618831);
+  let bag=[], previous='';
+  const ranges=(a,b)=>a+(b-a)*rr();
+  return ()=>{
+    if(!bag.length){
+      bag=['road','close','meadow','far'];
+      for(let j=bag.length-1;j>0;j--){
+        const k=Math.floor(rr()*(j+1));[bag[j],bag[k]]=[bag[k],bag[j]];
+      }
+      if(bag[0]===previous)[bag[0],bag[1]]=[bag[1],bag[0]];
+    }
+    const kind=previous=bag.shift();
+    // Positive side is the open field on the left in the rear-facing ride view.
+    if(kind==='road')return {kind,depth:ranges(15,34),side:ranges(-1.25,1.25),size:ranges(.91,1.17)};
+    if(kind==='close')return {kind,depth:ranges(8,14),side:ranges(5.5,8.2),size:ranges(.62,.87)};
+    if(kind==='far')return {kind,depth:ranges(42,72),side:ranges(21,46),size:ranges(1.34,1.65)};
+    return {kind,depth:ranges(23,44),side:ranges(10,21),size:ranges(1.02,1.37)};
+  };
+}
+function mountScenicOptions(){
+  const fancy=$('#fr-scenic-cinema'), rate=$('#fr-scenic-rate');
+  const storage='field-race-scenic-options-v1';
+  let data;
+  try{data=JSON.parse(localStorage.getItem(storage));}catch{}
+  fancy.checked=data?.extended===true;
+  let selected=frScenicRate(data?.rate);
+  rate.value=String(selected);
+  function save(){
+    try{localStorage.setItem(storage,JSON.stringify({extended:fancy.checked,rate:selected}));}catch{}
+  }
+  fancy.addEventListener('change',save);
+  rate.addEventListener('change',()=>{selected=frScenicRate(rate.value,selected);rate.value=String(selected);save();});
+  return {read:()=>({extended:fancy.checked,rate:frScenicRate(rate.value,selected)})};
+}
+
+/* Game-only particles: no projectile or damage simulation. Wide billboards keep the silhouettes soft in 4K. */
+function createScenicVolume({T,root}){
+  const max=160;
+  const positions=new Float32Array(max*3), sizes=new Float32Array(max*2);
+  const values=new Float32Array(max*4), tint=new Float32Array(max*3);
+  const g=new T.InstancedBufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3));
+  g.setIndex([0,1,2,0,2,3]);
+  const attrs=[['aCenter',positions,3],['aSize',sizes,2],['aLook',values,4],['aTint',tint,3]];
+  for(const [key,data,width] of attrs)g.setAttribute(key,new T.InstancedBufferAttribute(data,width).setUsage(T.DynamicDrawUsage));
+  g.instanceCount=0;
+  const uniform=T.UniformsUtils.merge([T.UniformsLib.fog,{}]);
+  const m=new T.ShaderMaterial({
+    uniforms:uniform,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,fog:true,
+    vertexShader:`
+    attribute vec3 aCenter,aTint; attribute vec2 aSize; attribute vec4 aLook;
+    varying vec2 vP; varying vec4 vLook; varying vec3 vTint;
+    #include <fog_pars_vertex>
+    void main(){
+      vP=position.xy;vLook=aLook;vTint=aTint;
+      vec4 mvPosition=viewMatrix*vec4(aCenter,1.);
+      mvPosition.xy+=position.xy*aSize;
+      gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+    }`,
+    fragmentShader:`
+    varying vec2 vP; varying vec4 vLook; varying vec3 vTint;
+    #include <fog_pars_fragment>
+    float mh(vec2 a){vec3 p=fract(vec3(a.xyx)*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+    float mn(vec2 a){vec2 i=floor(a),t=fract(a);t=t*t*(3.-2.*t);return mix(mix(mh(i),mh(i+vec2(1.,0.)),t.x),mix(mh(i+vec2(0.,1.)),mh(i+1.),t.x),t.y);}
+    float fb(vec2 p){return .63*mn(p)+.26*mn(p*2.07)+.11*mn(p*4.21);}
+    void main(){
+      if(dot(vP,vP)>1.0)discard;
+      float age=vLook.x, seed=vLook.y, typ=vLook.z, gain=vLook.w;
+      vec2 q=vP*vec2(2.8,3.8)+seed*31.;
+      q.y-=age*1.1;
+      float eddy=fb(q+vec2(0.,age*.75));
+      float rolls=fb(q*1.46+vec2(eddy*1.35,-eddy));
+      float edge=1.-length(vP+vec2(.045*(eddy-.5),.03*(rolls-.5)));
+      float volume=smoothstep(-.02,.52,edge+(eddy-.53)*.39)*smoothstep(.10,.74,rolls);
+      float thick=smoothstep(.34,.80,volume), rim=smoothstep(.22,.82,.58+.38*vP.y-.26*vP.x+eddy*.32);
+      vec3 smoke=vTint*(.57+.55*rim+.17*eddy-.22*thick);
+      float fire=typ<.5?smoothstep(.34,.79,rolls)*smoothstep(.04,.69,edge)*pow(1.-age,2.):0.;
+      vec3 radiance=mix(vec3(.74,.11,.015),vec3(3.2,1.65,.53),smoothstep(.09,.8,fire));
+      vec3 color=mix(smoke,radiance,clamp(fire*1.9,0.,.92));
+      float alpha=volume*gain;
+      if(typ<.5)alpha=max(alpha,fire*gain*.91);
+      if(alpha<.005)discard;
+      gl_FragColor=vec4(color,alpha);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      #include <fog_fragment>
+    }`
+  });
+  const mesh=new T.Mesh(g,m);mesh.name='Field Race · soft clouds and light';mesh.frustumCulled=false;mesh.renderOrder=6;root.add(mesh);
+  const lights=Array.from({length:1},()=>{const l=new T.PointLight('#ffd29c',0,33,1.75);l.castShadow=false;l.visible=false;root.add(l);return l;});
+  let pool=[], flashes=[];
+  const dist=(t,e)=> (t.x-e.x)**2+(t.y-e.y)**2+(t.z-e.z)**2;
+  const stone=new T.Color('#74695c'), clay=new T.Color('#b19878'), shade=new T.Color('#4c4741'), cool=new T.Color('#959395');
+  const tintFor=[stone,shade,clay,cool], dark = new T.Color('#856650');
+  const interp=(a,b,t)=>a+(b-a)*t;
+  function burst(p,size,wet,id){
+    let st=(Math.imul(id+31,1376312589)^0x32a96)>>>0;
+    const r=()=>{st=(Math.imul(st,1664525)+1013904223)>>>0;return st/4294967296;};
+    const turn=r()*Math.PI*2;
+    const push=(typ,n)=>{
+      for(let i=0;i<n;i++){
+        const a=r()*Math.PI*2, cs=Math.cos(a),sn=Math.sin(a), rz=r();
+        const spread=(typ===0?.85:typ===1?1.8:3.2)*size, rad=spread*Math.sqrt(r());
+        const c=typ===0?dark:(typ===1?tintFor[(i%2)+(wet?1:0)]:(wet?cool:clay));
+        pool.push({x:p.x+cs*rad,y:p.y+(.19+rz*(typ===2?.35:1.75))*size,z:p.z+sn*rad,
+          vx:(cs*(typ===2?3.5:typ===1?1.65:2.5)+Math.cos(turn)*1.5)*size,
+          vz:(sn*(typ===2?3.5:typ===1?1.65:2.5)+Math.sin(turn)*1.5)*size,
+          lift:(typ===2?.26+rz*.29:typ===1?1.05+rz*2.55:2.9+rz*3.4)*size,
+          life:(typ===0?.47+r()*.70:typ===1?3+r()*3:2.2+r()*2.9), elapsed:-r()*(typ===2?.48:.12),
+          size:(typ===0?1.4+r()*2.1:typ===1?1.05+r()*2.1:1.4+r()*2.1)*size,
+          seed:r(),typ,c,wet});
+      }
+    };
+    push(0,10);push(1,17);push(2,14);
+    if(pool.length>max)pool=pool.slice(-max);
+    flashes.push({p:{...p},size,t:0});if(flashes.length>1)flashes.shift();
+  }
+  function age(dt){
+    if(!(dt>0))return;
+    for(const a of pool)a.elapsed+=dt;
+    pool=pool.filter(x=>x.elapsed<x.life);
+    for(const f of flashes)f.t+=dt;
+    flashes=flashes.filter(f=>f.t<.51);
+  }
+  function render(camera,enabled=true){
+    for(const l of lights)l.visible=enabled;
+    mesh.visible=enabled;if(!enabled)return;
+    if(!pool.length){g.instanceCount=0;}else{
+      const ep=camera.position;
+      const draw=[];
+      for(const s of pool){
+        if(s.elapsed<0)continue;
+        const t=Math.max(0,s.elapsed), n=t/s.life;
+        const drift=(1-Math.exp(-t*.68))/.68;
+        const y=s.y+(s.typ===2?s.lift*Math.min(drift,1.6):s.lift*drift);
+        const point={s,n,x:s.x+s.vx*drift,z:s.z+s.vz*drift,y};
+        point.d=dist(point,ep);draw.push(point);
+      }
+      draw.sort((x,y)=>y.d-x.d);
+      for(let i=0;i<draw.length;i++){
+        const {s,n,x,y,z}=draw[i];
+        positions.set([x,y,z],i*3);
+        const k=s.size*interp(s.typ===0?.66:.51,s.typ===0?1.68:2.64,Math.sqrt(n));
+        sizes.set([k*(s.typ===2?1.55:1),k*(s.typ===2?.40:s.typ===1?1.18:.88)],i*2);
+        const gain=(s.typ===0?.77:s.typ===1?.39:s.wet?.22:.32)*Math.min(1,n*(s.typ===0?21:32))*Math.pow(1-n,s.typ===1?1.24:1.48);
+        values.set([n,s.seed,s.typ,gain],i*4);tint.set([s.c.r,s.c.g,s.c.b],i*3);
+      }
+      g.instanceCount=draw.length;
+      for(const [name] of attrs)g.getAttribute(name).needsUpdate=true;
+    }
+    for(let i=0;i<lights.length;i++){
+      const l=lights[i],f=flashes[i];
+      l.intensity=f?f.size*174*Math.exp(-f.t*13.8)*Math.min(1,f.t*125):0;
+      if(f)l.position.set(f.p.x,f.p.y+1.6,f.p.z);
+    }
+  }
+  function clear(){pool=[];flashes=[];g.instanceCount=0;for(const l of lights)l.intensity=0;}
+  return {burst,age,render,clear,debug:()=>({cards:g.instanceCount,lit:lights.filter(l=>l.intensity>0).length}),dispose(){clear();mesh.removeFromParent();g.dispose();m.dispose();for(const l of lights)l.removeFromParent();}};
+}
 
 /* Broad rolling slopes. Signed along-road grade changes truck pace, not the camera animation. */
 const FR_ROLLING=Object.freeze({
@@ -5431,6 +5626,14 @@ function frStagedModel(vehicle,depth,side,loft,scale,q,stageDepth=depth){
   const {x,z}=frRibbonPoint(vehicle,depth,side), p=-z;
   return {x,y:roadY(vehicle)+frStageHeight(stageDepth,loft),z,p,q,scale};
 }
+// Composition of the virtual models in the close camera shot. Rejoin the center only at the end.
+function frStageShoulder(sig,vehicle,depth,furtherSide,aspect){
+  const reach=ROAD_HALF*widthScale(vehicle-depth)+1;
+  const slot=clamp((sig.u-.5)/(sig.trial?.24:.37),-1,1);
+  const recenter=frEaseSoft((depth-FR_STAGE_NEAR)/8.2);
+  const nearBlend=1-frEaseSoft((depth-16.5)/22);
+  return lerp(furtherSide,reach*slot*recenter,nearBlend)*clamp(aspect/1.26,.43,1);
+}
 function frArcadeEntrance(sig){
   if(sig.trial)return null;
   const big=sig.kind==='enemy_4', lowEntry=!big&&sig.id%3===2&&sig.at>4;
@@ -5444,9 +5647,10 @@ function frArcadeSample(sig,origin,age,p,aspect){
   const far=frEaseSoft((depth-13)/41);
   const spread=frEaseSoft((depth-22)/28);
   const enter=1-frEaseSoft(q/.54);
-  const side=((sig.u-.5)*lerp(2.7,42,far)*lerp(.4,1,spread)
+  const outerSide=(sig.u-.5)*lerp(2.7,42,far)*lerp(.4,1,spread)
     +(origin.edge*22+(origin.lowEntry?sig.dir*13:0))*enter*spread
-    +Math.sin(age*.64+sig.phase)*lerp(.18,1.45,far))*clamp(aspect/1.26,.43,1);
+    +Math.sin(age*.64+sig.phase)*lerp(.18,1.45,far);
+  const side=frStageShoulder(sig,p,depth,outerSide,aspect);
   // Fixed differences between entrances; no periodic vertical motion.
   const loft=(origin.big?.142:origin.edge?.142:origin.lowEntry?.133:.10)+.014*Math.sin(sig.phase+.75);
   const full=(1.02+sig.size*5.2)*(origin.big?1.27:1);
@@ -5505,8 +5709,9 @@ function frTrialSample(sig,age,p,aspect){
   const dist=depth+.85*swing*(1-close);
   const far=frEaseSoft((dist-12)/32);
   const spread=frEaseSoft((dist-22)/28);
-  const side=((sig.u-.5)*lerp(3,49,far)*lerp(.34,1,spread)
-    +swing*lerp(.14,1.6,far))*clamp(aspect/1.26,.43,1);
+  const outerSide=(sig.u-.5)*lerp(3,49,far)*lerp(.34,1,spread)
+    +swing*lerp(.14,1.6,far);
+  const side=frStageShoulder(sig,p,depth,outerSide,aspect);
   const loft=.123+.012*Math.sin(sig.phase+.6);
   return frStagedModel(p,dist,side,loft,(.95+sig.size*4.8)*frEaseSoft(age/.38),age/sig.life,depth);
 }
@@ -6009,7 +6214,7 @@ for(const [id,title,note] of [
   ['fx-wet-spray','Брызги в дождь','На мокрой земле вместо сухой юбки видны холодные брызги.'],
 ]) FRLabs.add(id,'Эффекты',title,note);
 
-function createExpeditionFX({T,scene,terrainY,flags,framePoint,map,thump}){
+function createExpeditionFX({T,scene,terrainY,flags,framePoint,roadCenter,map,thump,volumeFactory,onScenic}){
   const root=new T.Group(); root.name='Expedition · scenic effects'; scene.add(root);
   const TAU=Math.PI*2, clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
   const gravity={soil:14.4,leaf:1.75,spray:15.5,ember:8.2,dust:.18,cloud:-.08,column:-.02,skirt:0,bloom:3.2,grit:15.5,splinter:12.2};
@@ -6023,7 +6228,8 @@ function createExpeditionFX({T,scene,terrainY,flags,framePoint,map,thump}){
   const wet=new T.Color('#abc7cd'), amber=new T.Color('#f6a552'), bark=new T.Color('#a47b50');
   const tones=()=>CC[map?.()]??CC.field;
   const on=id=>Boolean(flags?.on(id));
-  let rngState=0x5ca1ab1e,blastAt=4.4,cycle=0,grade=1;
+  let rngState=0x5ca1ab1e,cycle=0,grade=1,cinematic=null,lastSpot=null;
+  let plan=frScenicPlan(), placements=frScenicPositions();
   const rnd=()=>{rngState=(Math.imul(rngState,1664525)+1013904223)|0;return(rngState>>>0)/4294967296;};
   const pool=n=>({cursor:0,slots:Array.from({length:n},()=>({age:0,life:0}))});
   const soil=pool(384), leaves=pool(156), haze=pool(264);
@@ -6141,28 +6347,32 @@ function createExpeditionFX({T,scene,terrainY,flags,framePoint,map,thump}){
     for(let i=0,n=count(13);i<n;i++)
       newParticle(haze,p,'dust',.64+rnd()*.56,.81+rnd()*.61,1.2+rnd()*3.4,.46+rnd()*.75,i%3?deep:light,.57);
   }
-  function blast(s,raining){
-    // Track-relative left of the visible road in the normal rear-seat view. Not tied to any target.
-    const n=cycle++, wetBank=map?.()==='marsh';
-    const place=framePoint(s-(26+9*rnd()),wetBank?9.8+2.6*rnd():13.2+5.3*rnd()), [deep,light]=tones();
-    const p={x:place.x,y:terrainY(-place.z,place.x)+.16,z:place.z};
+  function scenicEffect(p,data,makeSound=true){
+    const {size=1,extended=false,raining=false,id=0}=data;
+    const [deep,light]=tones();
+    // Derive replay visuals from the event, not from whatever the player hit beforehand.
+    rngState=(Math.imul(id+31,982451653)^0x5ca1ab1e)>>>0;
+    if(extended&&volumeFactory){
+      cinematic??=volumeFactory({T,root});
+      cinematic.burst(p,size,raining,id);
+    }
     const drift=rnd()*TAU,dryness=raining?.72:1;
     fieldShade.copy(deep).multiplyScalar(raining?.48:.57);
-    for(let i=0,l=count(16);i<l;i++)newParticle(haze,p,'bloom',1.95+rnd()*4.1,.29+rnd()*.45,3.0+rnd()*4.1,5.1+rnd()*7.2,i%4?sparkSoft:sparkWarm,1.42);
-    for(let i=0,l=count(225);i<l;i++){
+    for(let i=0,l=count(extended?4:16);i<l;i++)newParticle(haze,p,'bloom',(1.95+rnd()*4.1)*size,.29+rnd()*.45,3.0+rnd()*4.1,5.1+rnd()*7.2,i%4?sparkSoft:sparkWarm,1.42);
+    for(let i=0,l=count(extended?132:225);i<l;i++){
       const tall=(i%5<2), rare=i%23===0;
-      const q=newParticle(soil,p,'soil',rare?.16+.072*rnd():.050+.117*rnd()**1.7,1.03+rnd()*1.59,3.6+rnd()*(tall?7.3:12.2),3.7+rnd()*(tall?14.1:6.7),i%4?deep:light,.17+rnd()*1.10);
+      const q=newParticle(soil,p,'soil',rare?.16+.072*rnd():.050+.117*rnd()**1.7,1.03+rnd()*1.59,(3.6+rnd()*(tall?7.3:12.2))*size,(3.7+rnd()*(tall?14.1:6.7))*Math.min(1.3,size),i%4?deep:light,.17+rnd()*1.10);
       q.vx+=Math.cos(drift)*(tall?1.5:2.9);q.vz+=Math.sin(drift)*(tall?1.5:2.9);
     }
     for(let i=0,l=count(48);i<l;i++)
       newParticle(haze,p,'grit',.055+rnd()*.094,.8+rnd()*.81,5.4+rnd()*9.1,4.8+rnd()*11.3,i%3?light:deep,1);
-    for(let i=0,l=count(57*dryness);i<l;i++){
+    for(let i=0,l=count((extended?24:57)*dryness);i<l;i++){
       const low=i%3===0, canopy=i%5===1;
-      const q=newParticle(haze,p,'cloud',low?2.5+rnd()*3.6:2.25+rnd()*3.7,low?1.45+rnd()*1.12:2.3+rnd()*2.2,low?2.65+rnd()*6.15:1.55+rnd()*3.3,low?.31+rnd()*.95:(canopy?4.1:2.1)+rnd()*4.05,i%3?deep:light,1.65);
+      const q=newParticle(haze,p,'cloud',(low?2.5+rnd()*3.6:2.25+rnd()*3.7)*size,low?1.45+rnd()*1.12:2.3+rnd()*2.2,low?2.65+rnd()*6.15:1.55+rnd()*3.3,low?.31+rnd()*.95:(canopy?4.1:2.1)+rnd()*4.05,i%3?deep:light,1.65);
       q.vx+=.65*Math.cos(drift);q.vz+=.65*Math.sin(drift);
     }
     // A compact darker core rises through the wider dusty skirt, avoiding a spray of block silhouettes.
-    for(let i=0,l=count(19);i<l;i++)
+    for(let i=0,l=count(extended?5:19);i<l;i++)
       newParticle(haze,p,'column',2.9+rnd()*3.35,1.6+rnd()*1.54,1.1+rnd()*3.4,4.3+rnd()*6.8,i%4?fieldShade:light,1.4);
     if(on('fx-skirt'))for(let i=0,l=count(26);i<l;i++){
       const q=newParticle(haze,p,'skirt',1.35+rnd()*3.65,2.5+rnd()*.45,6.15+rnd()*2.6,.19,light,2.5);
@@ -6172,7 +6382,19 @@ function createExpeditionFX({T,scene,terrainY,flags,framePoint,map,thump}){
       newParticle(haze,p,'ember',.071+rnd()*.092,.95+rnd()*1.2,4.6+rnd()*5.6,4.1+rnd()*6.2,amber,.8);
     if(raining&&on('fx-wet-spray'))for(let i=0,l=count(36);i<l;i++)
       newParticle(haze,p,'spray',.078+rnd()*.093,.48+rnd()*.48,4.8+rnd()*4.4,2.2+rnd()*2.5,wet,.44);
-    thump?.(p,n%3===2?1.12:.9);
+    if(makeSound)thump?.(p,id%3===2?1.12:.9);
+  }
+  function nextScenic(s,raining,extended,time){
+    const spec=placements(), loc=framePoint(s-spec.depth,spec.side);
+    if(roadCenter){
+      const road=roadCenter(-loc.z),delta=loc.x-road;
+      // Road beats stay inside the gravel; all other beats stay on the open field side.
+      loc.x=road+(spec.kind==='road'?clamp(delta,-2.5,2.5):Math.max(delta,spec.side*.82));
+    }
+    const p={x:loc.x,y:terrainY(-loc.z,loc.x)+.16,z:loc.z};
+    const data={...spec,extended,raining,id:cycle++,grade};
+    lastSpot={kind:spec.kind,x:p.x,z:p.z,time,extended};
+    scenicEffect(p,data);onScenic?.(p,data);
   }
   function step(p,dt){
     if(!(p.life>0))return false;
@@ -6242,20 +6464,26 @@ function createExpeditionFX({T,scene,terrainY,flags,framePoint,map,thump}){
       pointMat.uniforms.pixelHeight.value=Math.max(360,pixelHeight||700);
     }
   }
-  function age(dt,pixelHeight=700){if(!(dt>0))return;meshFrame(soil,rockMesh,dt,false);meshFrame(leaves,leafMesh,dt,true);hazeFrame(dt,pixelHeight);}
+  function age(dt,pixelHeight=700){if(!(dt>0))return;cinematic?.age(dt);meshFrame(soil,rockMesh,dt,false);meshFrame(leaves,leafMesh,dt,true);hazeFrame(dt,pixelHeight);}
   const api={
-    update(dt,s,clock,{raining=false,quality='balanced',pixelHeight=700}={}){
+    update(dt,s,clock,{raining=false,quality='balanced',pixelHeight=700,options}={}){
       if(!Number.isFinite(s)||!Number.isFinite(clock)||!(dt>0))return;
       grade=quality==='low'?.44:quality==='balanced'?.71:1;
-      if(clock>=blastAt){blast(s,raining);blastAt=clock+7.0+4.4*rnd();}
+      plan.through(clock,options?.rate,time=>nextScenic(s,raining,options?.extended===true,time));
       age(dt,pixelHeight);
     }, tree,ground,wreck,age,
-    clear(){
+    visual:(camera)=>cinematic?.render(camera),
+    showScenic(p,data,audio=false){
+      if(!p||!data)return;
+      grade=data.grade??1;
+      scenicEffect(p,data,audio);
+    },
+    clear(seed=1707){
       for(const buf of [soil,leaves,haze]){buf.cursor=0;for(const p of buf.slots)p.life=0;}
-      rngState=0x5ca1ab1e;blastAt=4.4;cycle=0;
+      rngState=0x5ca1ab1e;cycle=0;lastSpot=null;plan=frScenicPlan(seed);placements=frScenicPositions(seed);cinematic?.dispose();cinematic=null;
       rockMesh.count=leafMesh.count=0;pointGeo.setDrawRange(0,0);
     },
-    debug:()=>({soil:rockMesh.count,leaves:leafMesh.count,haze:pointGeo.drawRange.count,next:blastAt}),
+    debug:()=>({soil:rockMesh.count,leaves:leafMesh.count,haze:pointGeo.drawRange.count,next:plan.next(),bursts:cycle,lastSpot,volume:cinematic?.debug?.()??null}),
     dispose(){
       api.clear();root.removeFromParent();
       rock.dispose();geomLeaf.dispose();pointGeo.dispose();
@@ -6297,7 +6525,7 @@ function mountFrMaps(){
   const el=document.createElement('b');$('#fr-hit-zone').append(el);note();
 }
 
-const frTrialUI=mountFrTrial();
+const frTrialUI=mountFrTrial(),frScenicOptions=mountScenicOptions();
 mountFrMaps();
 FRLabs.mount();
 function startApp() {

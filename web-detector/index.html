@@ -19,6 +19,7 @@ body.game-mode:not(.game-paused) #toolbar,body.game-mode:not(.game-paused) #foot
 body.game-paused #mask{z-index:2}
 body.game-paused #overlay{z-index:3;background:transparent}
 #gamePause{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3}
+body:has(#embeddedGame[data-game="workshop-07"]) #gamePause{display:none}
 #shotPreview,#shotPreviewSecond{position:fixed;width:26px;height:26px;border:2px solid #62ff9a;border-radius:50%;box-shadow:0 0 0 2px #081523;transform:translate(-50%,-50%);pointer-events:none;z-index:22}
 body.game-paused #toolbar{z-index:4}
 body.laser-calibration #gamePause,body.laser-calibration #shotPreview,body.laser-calibration #shotPreviewSecond{display:none}
@@ -76,6 +77,7 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <p>Выстрелы поступают с камеры, а сама игра открывается здесь же.</p>
 <button data-game="neon">✦ Неоновая аркада — 10 новых игр</button>
 <button data-game="field-race">Полевой рейс · лазер или мышь</button>
+<button data-game="workshop-07">Цех № 7 · лазер или мышь</button>
 <button data-game="arcade">🎯 Laser Arcade — движущиеся шары</button>
 <button data-game="biathlon">🏅 Биатлон — 5 мишеней, 5 выстрелов</button>
 <button data-game="popups">⚡ Быстрые мишени — в случайных местах</button>
@@ -194,6 +196,8 @@ const target=selectedMode==='zombie'
   ?new URL('../zombie/?input=laser',location.href).href
   :selectedMode==='field-race'
   ?new URL('../field-race.html?input=laser',location.href).href
+  :selectedMode==='workshop-07'
+  ?new URL('../workshop-07.html?input=laser',location.href).href
   :selectedMode==='volleyball'
   ?new URL('../volleyball/',location.href).href
   :selectedMode==='diagnostic'
@@ -700,9 +704,11 @@ function trackOpticalPair(mask,width,height,time,burst,repeat){
 
 function publishOpticalPoint(raw,timestamp,activate,mapped=mapPoint(raw),spotId){
 lastShotTime=timestamp;shots++;
-const inFieldRace=embeddedGame?.dataset.game==='field-race'&&!gamePaused&&
-  embeddedGame.contentDocument?.body?.classList.contains('play');
-if(!inFieldRace)playShotSound();
+const gameOwnsShotSound=!gamePaused&&(
+  (embeddedGame?.dataset.game==='field-race'&&embeddedGame.contentDocument?.body?.classList.contains('play'))||
+  (embeddedGame?.dataset.game==='workshop-07'&&embeddedGame.contentDocument?.getElementById('stage')?.dataset.state==='playing')
+);
+if(!gameOwnsShotSound)playShotSound();
 if(laserCalibrationStage>=0){
 laserCalibrationPoints[laserCalibrationStage]=raw;
 if(!laserCalibrationHits.children[laserCalibrationStage]){

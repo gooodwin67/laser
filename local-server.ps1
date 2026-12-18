@@ -27,7 +27,7 @@ function Send-Response($stream, $status, $type, [byte[]]$body, [bool]$head = $fa
     if (!$head) { $stream.Write($body, 0, $body.Length) }
 }
 
-# The only writable endpoint; it always uses one local file beside the launcher.
+# Settings are stored in one local file beside the launcher.
 $settingsFile = Join-Path $root 'laser-settings.json'
 $settingsLimit = 262144
 $utf8 = New-Object Text.UTF8Encoding($false, $true)
@@ -122,6 +122,107 @@ function Invoke-SettingsRequest($stream, $reader, $method, $headers) {
     Send-SettingsJson $stream '200 OK' @{ saved = $true }
 }
 
+# Same-origin, loopback-only survival results. Never serves the storage file.
+$boardFile = Join-Path $root 'field-race-leaderboard.json'
+function Get-FieldBoard {
+    if (!(Test-Path -LiteralPath $boardFile)) { return }
+    $saved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($boardFile, $utf8))
+    if ($saved.format -cne 'field-race-survival-v1' -or $saved.entries -isnot [Array]) { throw 'Invalid survival leaderboard file' }
+    foreach ($row in $saved.entries) {
+        if ($row.id -isnot [string] -or $row.id -cnotmatch '^[0-9a-f]{32}$' -or
+            ($row.ms -isnot [int] -and $row.ms -isnot [long]) -or $row.order -lt 1 -or $row.callsign -isnot [string]) {
+            throw 'Invalid survival leaderboard entry'
+        }
+        $row
+    }
+}
+function Save-FieldBoard([object[]]$rows) {
+    $payload = @{ format = 'field-race-survival-v1'; entries = @($rows) } | ConvertTo-Json -Depth 6 -Compress
+    $pending = Join-Path $root ('.field-leaderboard.' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    $backup = $pending + '.bak'
+    $saved = $false
+    try {
+        [IO.File]::WriteAllText($pending, $payload, $utf8)
+        if ([IO.File]::Exists($boardFile)) { [IO.File]::Replace($pending, $boardFile, $backup) }
+        else { [IO.File]::Move($pending, $boardFile) }
+        $saved = $true
+    } finally {
+        Remove-Item -LiteralPath $pending -ErrorAction SilentlyContinue
+        if ($saved) { Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue }
+    }
+}
+function Invoke-FieldBoardRequest($stream, $reader, $method, $headers) {
+    if ($headers['X-Field-Race-Leaderboard'] -ne '1' -or
+        ($headers.Origin -and $headers.Origin -ne $origin) -or
+        ($method -eq 'POST' -and $headers.Origin -ne $origin)) {
+        Send-SettingsJson $stream '403 Forbidden' @{ error = 'local-only' }
+        return
+    }
+    $data = $null
+    if ($method -eq 'POST') {
+        $length = 0
+        try {
+            if ($headers['Transfer-Encoding'] -or ($headers['Content-Type'] -split ';', 2)[0] -ne 'application/json' -or
+                (-not [int]::TryParse($headers['Content-Length'], [ref]$length)) -or $length -le 0 -or $length -gt 2048) {
+                throw 'Invalid request size or type'
+            }
+            $chars = New-Object char[] $length
+            if ($reader.ReadBlock($chars, 0, $length) -ne $length) { throw 'Incomplete request' }
+            $body = (-join $chars).Trim()
+            if ($body -match '[^\u0020-\u007e]' -or !$body.StartsWith('{')) { throw 'Expected ASCII JSON' }
+            $data = ConvertFrom-Json -InputObject $body
+            if ($data -isnot [PSCustomObject] -or $data.id -isnot [string] -or $data.id -cnotmatch '^[0-9a-f]{32}$') { throw 'Invalid id' }
+            if ($data.action -ceq 'finish') {
+                if (($data.ms -isnot [int] -and $data.ms -isnot [long]) -or $data.ms -lt 1 -or $data.ms -gt 604800000) { throw 'Invalid time' }
+            } elseif ($data.action -ceq 'callsign') {
+                if ($data.callsign -isnot [string]) { throw 'Invalid callsign' }
+                $data.callsign = ($data.callsign.Trim() -replace ' +', ' ')
+                if ($data.callsign -cnotmatch '^[\p{L}\p{Nd}][\p{L}\p{Nd} ._-]{1,19}$') { throw 'Invalid callsign' }
+            } else { throw 'Invalid action' }
+        } catch {
+            Send-SettingsJson $stream '400 Bad Request' @{ error = 'invalid-result' }
+            return
+        }
+    } elseif ($method -ne 'GET') {
+        Send-SettingsJson $stream '405 Method Not Allowed' @{ error = 'method' }
+        return
+    }
+    try {
+        $rows = @(Get-FieldBoard)
+        $entry = $null
+        if ($data) {
+            $entry = $rows | Where-Object { $_.id -ceq $data.id } | Select-Object -First 1
+            if ($data.action -ceq 'finish' -and !$entry) {
+                $entry = [PSCustomObject]@{ id = $data.id; ms = [long]$data.ms; order = [long]($rows.Count + 1); callsign = '' }
+                $rows += $entry
+                Save-FieldBoard $rows
+            }
+        }
+        $sorted = @($rows | Sort-Object -Property @{Expression='ms';Descending=$true}, @{Expression='order';Descending=$false})
+        $place = $null
+        if ($entry) {
+            for ($i=0; $i -lt $sorted.Count; $i++) {
+                if ($sorted[$i].id -ceq $entry.id) { $place = $i + 1; break }
+            }
+        }
+        if ($data -and $data.action -ceq 'callsign') {
+            if (!$place -or $place -gt 10) {
+                Send-SettingsJson $stream '409 Conflict' @{ error = 'not-in-top-10'; rank = $place }
+                return
+            }
+            if ($entry.callsign -ceq '') {
+                $entry.callsign = $data.callsign
+                Save-FieldBoard $rows
+            }
+        }
+        $top = @($sorted | Select-Object -First 10 | ForEach-Object { @{ ms = $_.ms; callsign = $_.callsign } })
+        Send-SettingsJson $stream '200 OK' @{ top = $top; rank = $place; callsign = $entry.callsign; total = $rows.Count }
+    } catch {
+        Write-Warning $_.Exception.Message
+        Send-SettingsJson $stream '500 Internal Server Error' @{ error = 'leaderboard-file' }
+    }
+}
+
 $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback), 8088
 $listener.Start()
 $expanded = $false
@@ -156,6 +257,10 @@ try {
             $path = [Uri]::UnescapeDataString(($request[1] -split '\?', 2)[0])
             if ($path -eq '/local/settings') {
                 Invoke-SettingsRequest $stream $reader $request[0] $headers
+                continue
+            }
+            if ($path -eq '/local/field-race-leaderboard') {
+                Invoke-FieldBoardRequest $stream $reader $request[0] $headers
                 continue
             }
             if ($path -eq '/local/fullscreen') {

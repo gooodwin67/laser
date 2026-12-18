@@ -2,3 +2,8 @@
 /laser-settings.json
 /.laser-settings.*.tmp
 /.laser-settings.*.tmp.bak
+
+# Local Field Race survival results
+/field-race-leaderboard.json
+/.field-leaderboard.*.tmp
+/.field-leaderboard.*.tmp.bak

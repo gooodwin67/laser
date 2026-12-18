@@ -19,7 +19,7 @@ body.game-mode:not(.game-paused) #toolbar,body.game-mode:not(.game-paused) #foot
 body.game-paused #mask{z-index:2}
 body.game-paused #overlay{z-index:3;background:transparent}
 #gamePause{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:3}
-body:has(#embeddedGame[data-game="workshop-07"]) #gamePause{display:none}
+body:has(#embeddedGame:is([data-game="workshop-07"],[data-game="field-race"])) #gamePause{display:none}
 #shotPreview,#shotPreviewSecond{position:fixed;width:26px;height:26px;border:2px solid #62ff9a;border-radius:50%;box-shadow:0 0 0 2px #081523;transform:translate(-50%,-50%);pointer-events:none;z-index:22}
 body.game-paused #toolbar{z-index:4}
 body.laser-calibration #gamePause,body.laser-calibration #shotPreview,body.laser-calibration #shotPreviewSecond{display:none}
@@ -868,7 +868,7 @@ const activeMask=new Uint8Array(pixelCount);
 // The game switch only selects the host's existing optical event mode while Field Race is active.
 const fieldRaceBurst=embeddedGame?.dataset.game==='field-race'&&!gamePaused&&
   embeddedGame.contentDocument?.body?.classList.contains('play')
-  ? embeddedGame.contentDocument.getElementById('fr-burst')?.checked : undefined;
+  ? (()=>{const control=embeddedGame.contentDocument.getElementById('fr-burst');return !!control?.checked&&!control.disabled;})() : undefined;
 const burst=(fieldRaceBurst??(config.fireMode==='burst'))&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
 // In games, a moving edge can create a small fresh patch inside a much larger bright region.
 const dual=config.twoSpots===true&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;

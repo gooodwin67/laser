@@ -2275,7 +2275,15 @@ function createFX(scene,groundMarks) {
     p.c0.set(opts.c0);
     p.c1.set(opts.c1 ?? opts.c0);
     p.mat.blending = opts.additive ? T.AdditiveBlending : T.NormalBlending;
+    p.kick=opts.kick===true;
+    p.sprite.renderOrder=p.kick?9:0;
     p.sprite.visible = true;
+    if(p.kick){
+      // Start on the very first frame; don't inherit old pooled opacity/position.
+      p.sprite.position.copy(p.pos);
+      p.sprite.scale.set(p.s0*p.aspect,p.s0,1);
+      p.mat.color.copy(p.c0);p.mat.opacity=p.op;
+    }
   }
 
   return {
@@ -2300,6 +2308,36 @@ function createFX(scene,groundMarks) {
         emit({pos,vel,life:.78+Math.random()*.88,s0:.43+Math.random()*.44,s1:1.6+Math.random()*1.65,
           op:i%4===0?.37:.56,aspect:.85+Math.random()*.40,rotation:a,gravity:.25,drag:.972,
           c0:i%3===0?'#776351':'#4c4845',c1:'#292827'});
+      }
+    },
+    spawnCloseBurst(pos) {
+      // Short bright core, spreading orange lobes, then separated smoke.
+      // All layers sit in 3D at the actual impact. No white ring or HUD overlay.
+      emit({pos,vel:new T.Vector3(0,.35,0),life:.24,s0:1.75,s1:2.55,
+        op:1,c0:'#fff0b7',c1:'#ff8a2c',additive:true,kick:true});
+      emit({pos,vel:new T.Vector3(0,.44,0),life:.34,s0:2.8,s1:4.7,
+        op:.93,c0:'#ffad52',c1:'#fa4c17',additive:true,kick:true});
+      for(let i=0;i<8;i++){
+        const a=i/8*TAU+Math.random()*.32,r=1.6+Math.random()*2.2;
+        const origin=pos.clone().add(new T.Vector3(Math.cos(a)*.32,(Math.random()-.45)*.55,Math.sin(a)*.32));
+        emit({pos:origin,vel:new T.Vector3(Math.cos(a)*r,.6+Math.random()*2.9,Math.sin(a)*r),
+          life:.28+Math.random()*.19,s0:.90+Math.random()*.48,s1:2.45+Math.random()*.95,op:.83,
+          aspect:1.10+Math.random()*.25,rotation:a,gravity:-1.3,drag:.974,
+          c0:i%3===0?'#ffe098':'#ff9b4a',c1:'#f54c13',additive:true,kick:true});
+      }
+      const seed=Math.random()*TAU;
+      for(let i=0;i<27;i++){
+        const a=seed+i*2.39996,r=3.0+Math.random()*7.2;
+        emit({pos,vel:new T.Vector3(Math.cos(a)*r,(Math.random()-.38)*8.5,Math.sin(a)*r),
+          life:.26+Math.random()*.4,s0:.11+Math.random()*.11,s1:.028,op:.97,
+          aspect:2.8,rotation:a,gravity:-8.6,drag:.971,c0:'#fff0bc',c1:'#f66224',additive:true,kick:true});
+      }
+      for(let i=0;i<11;i++){
+        const a=seed+i*2.39996,r=1.15+Math.random()*2.1;
+        const origin=pos.clone().add(new T.Vector3(Math.cos(a)*.41,(Math.random()-.40)*.31,Math.sin(a)*.41));
+        emit({pos:origin,vel:new T.Vector3(Math.cos(a)*r,.65+Math.random()*2.2,Math.sin(a)*r),
+          life:.58+Math.random()*.58,s0:.50+Math.random()*.44,s1:2.4+Math.random()*1.08,
+          op:.53,aspect:1.08+Math.random()*.36,rotation:a,drag:.979,c0:'#51423a',c1:'#292827'});
       }
     },
     spawnSmokePuff(pos) {
@@ -2349,7 +2387,7 @@ function createFX(scene,groundMarks) {
         const sc = lerp(p.s0, p.s1, ease(t));
         p.sprite.scale.set(sc*p.aspect, sc, 1);
         p.mat.color.copy(p.c0).lerp(p.c1, t);
-        p.mat.opacity = p.op * (1 - t) * Math.min(1, t * 10);
+        p.mat.opacity = p.op * (p.kick ? (1-t*t)**1.55 : (1-t)*Math.min(1,t*10));
       }
 
     },
@@ -3159,7 +3197,70 @@ function createDroneFactory() {
     return { group, props, pickables, markers };
   }
 
-  return { instantiate, matte(on){for(const m of Object.values(mats))setMatte(m,on);}, night:on=>lanterns.set(on) };
+  // Visual-only model fragments, built once per model/LOD. Original mesh
+  // triangles keep their paint, normals, and material instead of spawning cubes.
+  const chunks = new WeakMap();
+  function bodyChunks(bp) {
+    if(chunks.has(bp))return chunks.get(bp);
+    const cells=new Map();
+    for(const {geo,mat} of bp.bodyParts){
+      const p=geo.attributes.position,n=geo.attributes.normal,c=geo.attributes.color,ix=geo.index;
+      const byCell=new Map();
+      for(let i=0;i<ix.count;i+=3){
+        const ids=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
+        const x=ids.reduce((sum,id)=>sum+p.getX(id),0)/3,z=ids.reduce((sum,id)=>sum+p.getZ(id),0)/3;
+        const band=v=>v<-.32?0:v>.32?2:1, key=3*band(x)+band(z);
+        if(!byCell.has(key))byCell.set(key,{p:[],n:[],c:[],mat});
+        const cell=byCell.get(key);
+        for(const id of ids){
+          cell.p.push(p.getX(id),p.getY(id),p.getZ(id));
+          cell.n.push(n.getX(id),n.getY(id),n.getZ(id));
+          cell.c.push(c.getX(id),c.getY(id),c.getZ(id));
+        }
+      }
+      for(const [key,cell] of byCell){
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(cell);
+      }
+    }
+    const result=[];
+    for(const cellsParts of cells.values()){
+      const bounds=new T.Box3(),v=new T.Vector3();
+      for(const data of cellsParts)for(let i=0;i<data.p.length;i+=3)bounds.expandByPoint(v.fromArray(data.p,i));
+      const center=bounds.getCenter(new T.Vector3());
+      const parts=cellsParts.map(data=>{
+        for(let i=0;i<data.p.length;i+=3){data.p[i]-=center.x;data.p[i+1]-=center.y;data.p[i+2]-=center.z;}
+        const geo=new T.BufferGeometry();
+        for(const [name,arr] of [['position',data.p],['normal',data.n],['color',data.c]])geo.setAttribute(name,new T.Float32BufferAttribute(arr,3));
+        geo.computeBoundingSphere();
+        return {geo,mat:data.mat};
+      });
+      result.push({center,parts});
+    }
+    chunks.set(bp,result);return result;
+  }
+
+  function fragmentPieces(data){
+    const bp=getBlueprints(data.detail)[data.kind];
+    const axis=new T.Vector3(0,1,0);
+    const rot=new T.Quaternion().setFromEuler(new T.Euler(data.pitch,data.yaw,data.roll,'YXZ'));
+    const at=new T.Vector3(data.x,data.y,data.z);
+    const piece=(center,parts,angle)=>{
+      const group=new T.Group();
+      for(const {geo,mat} of parts)group.add(new T.Mesh(geo,mat));
+      group.position.copy(center).multiplyScalar(data.scale).applyQuaternion(rot).add(at);
+      group.quaternion.copy(rot);
+      if(angle)group.quaternion.multiply(new T.Quaternion().setFromAxisAngle(axis,angle));
+      group.scale.setScalar(data.scale);
+      return group;
+    };
+    return [
+      ...bodyChunks(bp).map(p=>piece(p.center,p.parts,0)),
+      ...bp.propDefs.map((p,i)=>piece(p.pos,p.parts,data.phases[i]??0))
+    ];
+  }
+
+  return { instantiate, fragmentPieces, matte(on){for(const m of Object.values(mats))setMatte(m,on);}, night:on=>lanterns.set(on) };
 }
 
 /* ============================================================================
@@ -3360,6 +3461,74 @@ function createDronePool(scene, factory, size, initialDetail = 'balanced') {
   });
 
   const wrecks = [];
+  const bursts=[];
+  const clearFragments=()=>{for(const b of bursts)scene.remove(b.root);bursts.length=0;};
+  function showFragments(data,point){
+    if(bursts.some(b=>b.seed===data.seed))return;
+    const root=new T.Group();
+    root.name='close-impact-fragments';
+    const rand=rng((data.seed^0x742cfb)>>>0);
+    const core=new T.Vector3(data.x,data.y,data.z);
+    const groups=factory.fragmentPieces(data), turn=rand()*TAU;
+    const pieces=groups.map((group,i)=>{
+      const pos=group.position.clone(),orientation=group.quaternion.clone();
+      // Golden-angle spokes give the composition visible scatter on all sides.
+      // A small part-local bias keeps it from looking like a perfect ring.
+      const angle=turn+i*2.39996323+(rand()-.5)*.44;
+      const speed=(5.4+rand()*5.6)*(i%5===0?1.13:1);
+      const velocity=new T.Vector3(Math.cos(angle)*speed,(i%4-1.10)*1.62+rand()*2.05,Math.sin(angle)*speed);
+      const local=pos.clone().sub(core).addScaledVector(pos.clone().sub(point),.32);
+      velocity.addScaledVector(local,1.05);
+      const axis=new T.Vector3(rand()-.5,rand()-.5,rand()-.5).normalize();
+      const angular=4.2+rand()*8.9;
+      root.add(group);
+      return {group,pos,orientation,velocity,axis,angular,spin:new T.Quaternion()};
+    });
+    if(bursts.length>=5)scene.remove(bursts.shift().root);
+    scene.add(root);
+    bursts.push({root,pieces,age:0,scale:data.scale,seed:data.seed});
+  }
+  function ageFragments(dt){
+    if(!(dt>0)||!bursts.length)return;
+    for(let i=bursts.length-1;i>=0;i--){
+      const b=bursts[i];b.age+=dt;
+      const t=b.age;
+      if(t>=1.48){scene.remove(b.root);bursts.splice(i,1);continue;}
+      for(const bit of b.pieces){
+        const {group,pos,orientation,velocity,axis,angular,spin}=bit;
+        const travel=(1-Math.exp(-1.25*t))/1.25;
+        group.position.copy(pos).addScaledVector(velocity,travel);
+        group.position.y-=4.9*t*t;
+        const floor=terrainY(-group.position.z,group.position.x)+.05;
+        const air=group.position.y>floor;
+        if(!air)group.position.y=floor;
+        group.quaternion.copy(orientation).multiply(spin.setFromAxisAngle(axis,angular*travel));
+        group.scale.setScalar(b.scale*(1-T.MathUtils.smoothstep(t,.88,1.48)));
+      }
+    }
+  }
+
+  function renderedImpact(slot,point,camera){
+    const hit=hitTest.surface(point.u,point.v,camera,[slot.root]);
+    if(hit)return hit.point;
+    // A generous arcade hit zone may accept a click just outside the mesh.
+    // Place the VFX on the nearest visible silhouette vertex, not in mid-air.
+    const cursorX=2*point.u-1,cursorY=1-2*point.v;
+    const pos=new T.Vector3(),ndc=new T.Vector3(),candidate=slot.root.position.clone();
+    let best=Infinity;
+    for(const mesh of slot.model.pickables){
+      const attr=mesh.geometry.attributes.position;
+      for(let i=0;i<attr.count;i++){
+        pos.fromBufferAttribute(attr,i).applyMatrix4(mesh.matrixWorld);
+        ndc.copy(pos).project(camera);
+        if(ndc.z < -1 || ndc.z > 1)continue;
+        const d=((ndc.x-cursorX)*camera.aspect)**2+(ndc.y-cursorY)**2;
+        if(d<best){best=d;candidate.copy(pos);}
+      }
+    }
+    return candidate;
+  }
+
 
   const geoWires=new WeakMap(), debugMat=new T.LineBasicMaterial({color:'#b8ff6d',transparent:true,opacity:.72,depthWrite:false});
   function wirePickables(slot,on){
@@ -3415,6 +3584,19 @@ function createDronePool(scene, factory, size, initialDetail = 'balanced') {
         pool[i].signal = null;
       }
     },
+    closeImpact(sig,point,camera,vehicle){
+      const slot=pool.find(o=>o.signal===sig&&o.root.visible);
+      const p=slot?.pose;
+      if(!p||slot.root.position.distanceToSquared(vehicle.position)>32**2)return null;
+      const at=renderedImpact(slot,point,camera);
+      const data={kind:sig.kind,detail:slot.level,seed:sig.id,x:p.x,y:p.y,z:p.z,
+        yaw:p.yaw,pitch:p.pitch,roll:p.roll,scale:p.scale,
+        phases:slot.model.props.map(pr=>pr.group.rotation.y)};
+      showFragments(data,at);
+      slot.root.visible=false;slot.signal=null;
+      return {at,data};
+    },
+    showFragments,ageFragments,clearFragments,
     spawnWreck(sig) {
       const slot = pool.find(o => o.signal === sig);
       if (!slot || !slot.pose) return null;
@@ -3480,6 +3662,7 @@ function createDronePool(scene, factory, size, initialDetail = 'balanced') {
       return hitTest.surface(u, v, camera, [...blockers,...wrecks.map(w=>w.root)]);
     },
     clearWrecks() {
+      clearFragments();
       for (const w of wrecks){w.markers.dispose();scene.remove(w.root);}
       wrecks.length = 0;
     },
@@ -4131,7 +4314,7 @@ const REPLAY_VIEWS=Object.freeze({
 const REPLAY_VIEW_NAMES=['top','cinema','wide','side','bed'];
 
 function createRunReplay(){
-  const stride=10, frames=[], events=[];
+  const stride=10, frames=[], events=[], fragmented=new Map();
   let captureStep=1/14;
   function collect(t,car,read,force=false){
     const pre=frames.at(-1);
@@ -4155,6 +4338,7 @@ function createRunReplay(){
   function event(t,type,point,kind=null){
     if(events.length>=15000)events.splice(0,1000);
     events.push({t,type,kind,p:point?[point.x,point.y,point.z]:null});
+    if(type==='hit'&&kind&&typeof kind==='object')fragmented.set(kind.seed,t);
   }
   function lower(arr,t){
     let lo=0, hi=arr.length;
@@ -4174,6 +4358,7 @@ function createRunReplay(){
     for(let i=0;i<b.length;i+=stride)byId.set(b[i],i);
     actors.length=0;
     for(let i=0;i<a.length;i+=stride){
+      if(t>=(fragmented.get(a[i])??Infinity))continue;
       const bi=byId.get(a[i]),same=bi!==undefined;
       const val=j=>same?lerp(a[i+j],b[bi+j],f):a[i+j];
       const spin=j=>same?ang(a[i+j],b[bi+j],f):a[i+j];
@@ -4275,7 +4460,10 @@ function replayFX(frame,deliberate=false){
   if(frame.p){
     replayPoint.set(...frame.p);
     if(frame.type==='hit'){
-      fx.spawnHitSparks(replayPoint);
+      if(frame.kind&&typeof frame.kind==='object'){
+        drones.showFragments(frame.kind,replayPoint);
+        fx.spawnCloseBurst(replayPoint);
+      }else fx.spawnHitSparks(replayPoint);
       if(deliberate)sound.impact(replayPoint);
     }else if(frame.type==='scenic-field'){
       frFx?.showScenic(replayPoint,frame.kind,deliberate);
@@ -4308,11 +4496,11 @@ function seekReplay(at,pause=true){
   const t=clamp(at,0,replayTape.duration());
   if(pause)setReplayPlaying(false);
   replayWatch.t=t;replayWatch.cameraJump=true;replayWatch.smoke=0;
-  fx.clear();groundMarks.clear();roadWake.clear();shotScenery.clear();
+  fx.clear();drones.clearFragments();groundMarks.clear();roadWake.clear();shotScenery.clear();
   frFx?.clear();frScenery?.clear();
   let since=Math.max(-.001,t-6.1);
-  replayTape.forEvents(since,t,e=>{if(e.type==='pulse')return;fx.update(e.t-since);frFx?.age(e.t-since,web.height);replayFX(e);since=e.t;});
-  fx.update(Math.max(0,t-since));frFx?.age(Math.max(0,t-since),web.height);
+  replayTape.forEvents(since,t,e=>{if(e.type==='pulse')return;fx.update(e.t-since);drones.ageFragments(e.t-since);frFx?.age(e.t-since,web.height);replayFX(e);since=e.t;});
+  fx.update(Math.max(0,t-since));drones.ageFragments(Math.max(0,t-since));frFx?.age(Math.max(0,t-since),web.height);
   updateReplayUI(replayTape.sample(t));
 }
 function enterReplay(){
@@ -4342,7 +4530,7 @@ function exitReplay(){
   if(mode!=='replay')return;
   setReplayPlaying(false);
   replayWatch=null;replayDrones.hideActiveFrom(0);
-  fx.clear();dust.clear();roadWake.clear();groundMarks.clear();shotScenery.clear();
+  fx.clear();drones.clearFragments();dust.clear();roadWake.clear();groundMarks.clear();shotScenery.clear();
   frFx?.clear();frScenery?.clear();
   // Preserve the actual finished result and do not write the same record again.
   const final=replayTape.sample(replayTape.duration());
@@ -4359,10 +4547,10 @@ function stepReplay(dt){
     horizon.tick(passed);
     let at=prev;
     replayTape.forEvents(state.fxFrom<0?state.fxFrom:prev,state.t,e=>{
-      fx.update(Math.max(0,e.t-at));frFx?.age(Math.max(0,e.t-at),web.height);at=e.t;replayFX(e,true);
+      fx.update(Math.max(0,e.t-at));drones.ageFragments(Math.max(0,e.t-at));frFx?.age(Math.max(0,e.t-at),web.height);at=e.t;replayFX(e,true);
     });
     state.fxFrom=state.t;
-    fx.update(Math.max(0,state.t-at));frFx?.age(Math.max(0,state.t-at),web.height);
+    fx.update(Math.max(0,state.t-at));drones.ageFragments(Math.max(0,state.t-at));frFx?.age(Math.max(0,state.t-at),web.height);
     if((state.smoke-=passed)<0){
       for(const actor of frame.actors)if(actor.wreck){
         replayPoint.set(actor.pose.x,actor.pose.y,actor.pose.z);
@@ -4758,9 +4946,11 @@ function playShot(point, lane = 0) {
   showImpactPoint(point);
   if (result.kind === 'hit') {
     hitFlash = 0.14;
-    const hitPos = drones.spawnWreck(result.target);
-    if (hitPos) fx.spawnHitSparks(hitPos);
-    replayTape?.event(run.clock,'hit',hitPos);
+    const close=drones.closeImpact(result.target,point,camera,truck);
+    const hitPos=close?.at??drones.spawnWreck(result.target);
+    if(close)fx.spawnCloseBurst(hitPos);
+    else if(hitPos)fx.spawnHitSparks(hitPos);
+    replayTape?.event(run.clock,'hit',hitPos,close?.data??null);
     sound.impact(hitPos);
   } else {
     replayTape?.event(run.clock,'pulse');
@@ -4944,6 +5134,7 @@ function stateFrame(dt) {
       }
       gust = 6.5 + 3.5 * (Math.cos(run.clock + 1) ** 2);
     }
+    drones.ageFragments(dt);
     drones.updateWrecks(dt, fx, sound, (p,kind) => {
       replayTape?.event(run.clock,'blast',p,kind);
       washColor = '#ffbe78';

@@ -58,7 +58,15 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 #laserCalibrationInstructions{position:absolute;top:3%;left:50%;transform:translateX(-50%);width:min(90vw,850px);text-align:center;line-height:1.55;pointer-events:none}
 #laserCalibrationInstructions strong{display:block;font-size:clamp(18px,2.2vw,27px);margin-bottom:5px}
 #laserCalibrationInstructions small{display:block;color:#9eb8c9;font-size:clamp(12px,1.3vw,16px)}
-#laserCalibrationScreen:before{content:'';position:absolute;left:25%;top:25%;width:50%;height:50%;box-sizing:border-box;border:1px dashed #65edff55;pointer-events:none}
+#laserCalibrationScreen:before{content:'';position:absolute;left:12.5%;top:14%;width:75%;height:72%;box-sizing:border-box;border:1px solid #65edff21;pointer-events:none}
+#laserCalibrationDot{position:absolute;width:18px;height:18px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;z-index:2;background:#ff784e;pointer-events:none}
+#laserCalibrationDot[data-state=ok]{background:#62ff9a}
+#laserCalibrationMarker{z-index:1}
+#laserCalibrationMarker{--center-dot:#d5fbff}
+#laserCalibrationPrompt[data-state=ok]{color:#a7f5bd}#laserCalibrationPrompt[data-state=bad]{color:#ffc09d}
+#laserCalibrationInstructions{top:3%;width:min(58vw,740px)}
+@media(max-height:550px){#laserCalibrationMarker{scale:.68;transform-origin:top left}#laserCalibrationInstructions strong{margin-bottom:2px}}
+
 #laserCalibrationMarker{position:absolute;width:60px;height:60px;transform:translate(-50%,-50%);border:4px solid #65edff;border-radius:50%;box-shadow:0 0 0 8px #65edff20,0 0 30px #65edff50;pointer-events:none}
 #laserCalibrationMarker:before,#laserCalibrationMarker:after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#d5fbff}
 #laserCalibrationMarker:before{width:3px;height:78px}
@@ -98,12 +106,14 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 </section>
 <section id="panel" hidden><h2 id="panelTitle"></h2><div id="panelContent"></div></section>
 <div id="laserCalibrationScreen">
-<div id="laserCalibrationInstructions"><strong id="laserCalibrationTitle">Калибровка лазером · 1/4</strong>
-<small id="laserCalibrationPrompt"></small></div>
+<div id="laserCalibrationInstructions"><strong id="laserCalibrationTitle">Калибровка лазером · 1/5</strong>
+<small id="laserCalibrationPrompt" role="status" aria-live="polite"></small></div>
 <div id="laserCalibrationMarker"></div>
 <div id="laserCalibrationHits" aria-hidden="true"></div>
+<div id="laserCalibrationDot" hidden aria-hidden="true"></div>
 <div class="calibration-actions">
 <button id="laserCalibrationCancel" type="button">✕ Отмена · Esc</button>
+<button id="laserCalibrationBack" type="button" hidden>Назад</button>
 <button id="laserCalibrationNext" type="button" disabled>Далее</button>
 </div>
 </div>
@@ -200,7 +210,7 @@ viewButton.classList.add('active');
 const target=selectedMode==='zombie'
   ?new URL('../zombie/?input=laser',location.href).href
   :selectedMode==='field-race'
-  ?new URL('../field-race.html?input=laser&build=scenic-controls',location.href).href
+  ?new URL('../field-race.html?input=laser&build=impact-32m',location.href).href
   :selectedMode==='workshop-07'
   ?new URL('../workshop-07.html?input=laser',location.href).href
   :selectedMode==='volleyball'
@@ -326,10 +336,15 @@ let framesStart=performance.now(),processedStart=performance.now(),cameraFps=0,p
 let lastShotTime=-Infinity,lastShot=null,activePanel='',calibrationStage=-1,zeroingStage=0,showMask=config.mask;
 let compareMask=false;
 const laserCalibrationDestinations=[
-{x:0.25,y:0.25},{x:0.75,y:0.25},{x:0.75,y:0.75},{x:0.25,y:0.75}
+{x:.125,y:.14},{x:.875,y:.14},{x:.875,y:.86},{x:.125,y:.86},{x:.5,y:.5}
 ];
-let laserCalibrationStage=-1;
-let laserCalibrationPoints=[];
+let laserCalibrationStage=-1,laserCalibrationPoints=[],laserCalibrationCandidate=null,laserCalibrationTransform=null;
+let laserCalibrationReady=false,laserCalibrationWarmup=0,laserCalibrationCount=0,laserCalibrationSaving=false,laserCalibrationOwnFullscreen=false;
+const laserCalibrationScreen=document.getElementById('laserCalibrationScreen');
+const laserCalibrationMarker=document.getElementById('laserCalibrationMarker');
+const laserCalibrationBack=document.getElementById('laserCalibrationBack');
+const laserCalibrationCancel=document.getElementById('laserCalibrationCancel');
+const laserCalibrationDot=document.getElementById('laserCalibrationDot');
 const laserCalibrationNext=document.getElementById('laserCalibrationNext');
 const laserCalibrationPrompt=document.getElementById('laserCalibrationPrompt');
 const laserCalibrationHits=document.getElementById('laserCalibrationHits');
@@ -498,75 +513,175 @@ if(Math.abs(denominator)<1e-8)return null;
 return {x:(transform[0]*raw.x+transform[1]*raw.y+transform[2])/denominator+config.offsetX,
 y:(transform[3]*raw.x+transform[4]*raw.y+transform[5])/denominator+config.offsetY};
 }
+function calibrationFullscreenActive(){
+ if(document.fullscreenElement)return true;
+ try{return !!(window.parent.document.fullscreenElement||window.parent.laserLabFullscreen)}catch{return false}
+}
+function setCalibrationDot(el,p){el.style.left=percent(p.x);el.style.top=percent(p.y)}
+function setCalibrationNotice(text,mode=''){laserCalibrationPrompt.textContent=text;laserCalibrationPrompt.dataset.state=mode}
 function updateLaserCalibrationMarker(){
-if(laserCalibrationStage<0)return;
-const destination=laserCalibrationDestinations[laserCalibrationStage];
-const labels=['верхний левый','верхний правый','нижний правый','нижний левый'];
-laserCalibrationNext.disabled=true;
-laserCalibrationNext.textContent=laserCalibrationStage===laserCalibrationDestinations.length-1?'Сохранить':'Далее';
-laserCalibrationPrompt.textContent='Выстрели лазером в центр маркера.';
-document.getElementById('laserCalibrationMarker').style.left=(destination.x*100)+'%';
-document.getElementById('laserCalibrationMarker').style.top=(destination.y*100)+'%';
-document.getElementById('laserCalibrationTitle').textContent=
-'Калибровка лазером · '+(laserCalibrationStage+1)+'/4 · '+labels[laserCalibrationStage];
+ if(laserCalibrationStage<0)return;
+ const check=laserCalibrationStage===4;
+ laserCalibrationCandidate=null;
+ laserCalibrationCount=0;
+ laserCalibrationWarmup=2;
+ laserCalibrationScreen.dataset.stage=String(laserCalibrationStage+1);
+ laserCalibrationNext.disabled=true;
+ laserCalibrationNext.textContent=check?'Сохранить':'Далее';
+ laserCalibrationBack.hidden=laserCalibrationStage===0;
+ laserCalibrationDot.hidden=true;
+ const dest=laserCalibrationDestinations[laserCalibrationStage];
+ setCalibrationDot(laserCalibrationMarker,dest);
+ document.getElementById('laserCalibrationTitle').textContent=
+ (laserCalibrationStage+1)+'/5 · '+['Верхняя левая','Верхняя правая','Нижняя правая','Нижняя левая','Проверка центра'][laserCalibrationStage];
+ setCalibrationNotice(check?'Попади в центр. Зелёная точка покажет, куда программа пересчитала попадание.':
+ 'Попади в центр метки. Если неточно, попробуй ещё раз: «Далее» возьмёт последнее попадание.');
+ laserCalibrationHits.replaceChildren(...laserCalibrationPoints.map((_,i)=>{
+   const hit=document.createElement('span');hit.className='calibration-hit';
+   setCalibrationDot(hit,laserCalibrationDestinations[i]);return hit;
+ }));
 }
 function finishLaserCalibration(message){
-laserCalibrationStage=-1;
-laserCalibrationPoints=[];
-document.body.classList.remove('laser-calibration');
-if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-activePanel='';
-openPanel('calibration');
-statusElement.textContent=message;
+ laserCalibrationStage=-1;laserCalibrationPoints=[];laserCalibrationCandidate=null;laserCalibrationTransform=null;
+ const exit=laserCalibrationOwnFullscreen&&document.fullscreenElement;
+ laserCalibrationOwnFullscreen=false;
+ document.body.classList.remove('laser-calibration');
+ laserCalibrationCancel.disabled=laserCalibrationBack.disabled=false;
+ if(exit)document.exitFullscreen().catch(()=>{});
+ activePanel='';
+ openPanel('calibration');
+ statusElement.textContent=message;
 }
 function startLaserCalibration(){
-if(!running){
-statusElement.textContent='Сначала включи камеру';
-return;
+ if(!running){statusElement.textContent='Сначала включи камеру';return}
+ if(laserCalibrationStage>=0)return;
+ laserCalibrationPoints=[];laserCalibrationTransform=null;laserCalibrationOwnFullscreen=false;
+ laserCalibrationStage=0;calibrationStage=-1;zeroingStage=0;laserCalibrationReady=false;
+ panel.hidden=true;clearHint();document.body.classList.add('laser-calibration');
+ updateLaserCalibrationMarker();
+ if(calibrationFullscreenActive()){laserCalibrationReady=true;return}
+ if(!document.documentElement.requestFullscreen){
+   finishLaserCalibration('Открой Laser Lab на весь экран, затем вернись к калибровке.');
+   return;
+ }
+ document.documentElement.requestFullscreen().then(()=>{
+   if(laserCalibrationStage<0){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});return}
+   laserCalibrationOwnFullscreen=true;laserCalibrationReady=true;laserCalibrationWarmup=2;
+ }).catch(()=>{
+   if(laserCalibrationStage>=0)finishLaserCalibration('Открой Laser Lab на весь экран штатной кнопкой и повтори.');
+ });
 }
-laserCalibrationPoints=[];
-laserCalibrationStage=0;
-laserCalibrationHits.replaceChildren();
-calibrationStage=-1;
-panel.hidden=true;
-clearHint();
-document.body.classList.add('laser-calibration');
-updateLaserCalibrationMarker();
-if(!document.documentElement.requestFullscreen){
-finishLaserCalibration('Полноэкранный режим не поддерживается браузером');
-return;
+function calibrationMap(point,t){
+ if(!t)return null;
+ const w=t[6]*point.x+t[7]*point.y+1;
+ if(!Number.isFinite(w)||Math.abs(w)<1e-8)return null;
+ const x=(t[0]*point.x+t[1]*point.y+t[2])/w;
+ const y=(t[3]*point.x+t[4]*point.y+t[5])/w;
+ return Number.isFinite(x)&&Number.isFinite(y)?{x,y}:null;
 }
-document.documentElement.requestFullscreen().catch(error=>{
-if(laserCalibrationStage>=0)finishLaserCalibration('Не удалось перейти в полный экран: '+error.message);
-});
+function calibrationTransform(points){
+ if(points.length!==4)return null;
+ const cross=(a,b,c)=>(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+ const turns=points.map((a,i)=>cross(a,points[(i+1)%4],points[(i+2)%4]));
+ if(!(turns.every(v=>v>.00025)||turns.every(v=>v<-.00025)))return null;
+ const h=homography(points,laserCalibrationDestinations.slice(0,4));if(!h||!h.every(Number.isFinite))return null;
+ const denominators=points.map(p=>h[6]*p.x+h[7]*p.y+1);
+ if(!(denominators.every(w=>w>.001)||denominators.every(w=>w<-.001)))return null;
+ return h;
 }
-document.getElementById('laserCalibrationCancel').onclick=()=>
-finishLaserCalibration('Калибровка отменена');
+function calibrationRecord(raw){
+ if(!laserCalibrationReady||laserCalibrationWarmup>0||laserCalibrationSaving)return;
+ const {x,y}=raw;
+ if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>1||y<0||y>1)return;
+ laserCalibrationCandidate={x,y};laserCalibrationCount++;
+ if(laserCalibrationStage<4){
+  laserCalibrationNext.disabled=false;
+  setCalibrationNotice('Попадание '+laserCalibrationCount+' принято. Можно повторить или нажать «Далее».','ok');
+  return;
+ }
+ const mapped=calibrationMap(laserCalibrationCandidate,laserCalibrationTransform);
+ const w=laserCalibrationScreen.clientWidth,h=laserCalibrationScreen.clientHeight;
+ const tolerance=.025*Math.min(w,h);
+ const err=mapped?Math.hypot((mapped.x-.5)*w,(mapped.y-.5)*h):Infinity;
+ const good=err<=tolerance;
+ laserCalibrationNext.disabled=!good;
+ laserCalibrationDot.hidden=!mapped;
+ laserCalibrationDot.dataset.state=good?'ok':'bad';
+ if(mapped)setCalibrationDot(laserCalibrationDot,{x:Math.min(.988,Math.max(.012,mapped.x)),y:Math.min(.988,Math.max(.012,mapped.y))});
+ setCalibrationNotice(good?
+  'Центр совпал. Можно сохранить или проверить ещё раз.':
+  'Точка не совпала с центром. Попробуй ещё раз. Если снова мимо, нажми «Назад» и повтори метки.',
+  good?'ok':'bad');
+}
+async function commitLaserCalibration(){
+ const accepted={
+  corners:laserCalibrationPoints.map(point=>({...point})),
+  calibrationDestinations:laserCalibrationDestinations.slice(0,4).map(point=>({...point})),
+  offsetX:0,offsetY:0
+ };
+ laserCalibrationSaving=true;laserCalibrationBack.disabled=laserCalibrationNext.disabled=laserCalibrationCancel.disabled=true;
+ setCalibrationNotice('Сохраняю калибровку…');
+ try{
+  if(portableClient){
+   const snapshot=await portableClient.read();
+   await portableClient.save({...snapshot?.config??config,...accepted},
+    snapshot?.hitMarker??getHitMarker(),snapshot?.hitMarkerVisible??isHitMarkerVisible(),snapshot?.hitMarkerColor??getHitMarkerColor());
+   fileState='ready';
+   fileNotice='Калибровка проекции сохранена в laser-settings.json.';
+  }else{
+   localStorage.setItem(configStorageKey,JSON.stringify({...config,...accepted}));
+  }
+  Object.assign(config,accepted);
+  finishLaserCalibration('Калибровка сохранена · 4 метки и проверка центра');
+ }catch(error){
+  if(laserCalibrationStage>=0){
+   setCalibrationNotice('Не удалось сохранить. Прежняя калибровка не изменена. '+error.message,'bad');
+   laserCalibrationNext.disabled=false;
+  }
+ }finally{
+  laserCalibrationSaving=false;laserCalibrationBack.disabled=laserCalibrationCancel.disabled=false;
+ }
+}
+laserCalibrationCancel.onclick=()=>{if(!laserCalibrationSaving)finishLaserCalibration('Калибровка отменена. Прежняя сохранена.')};
+laserCalibrationBack.onclick=()=>{
+ if(laserCalibrationSaving||laserCalibrationStage<=0)return;
+ laserCalibrationStage--;laserCalibrationPoints.length=laserCalibrationStage;laserCalibrationTransform=null;updateLaserCalibrationMarker();
+};
 laserCalibrationNext.onclick=()=>{
-if(laserCalibrationStage<0||laserCalibrationPoints.length!==laserCalibrationStage+1)return;
-laserCalibrationStage++;
-if(laserCalibrationStage<laserCalibrationDestinations.length){
-updateLaserCalibrationMarker();
-return;
-}
-if(!homography(laserCalibrationPoints,laserCalibrationDestinations)){
-finishLaserCalibration('Не удалось рассчитать перспективу. Повтори 4 выстрела.');
-return;
-}
-config.corners=laserCalibrationPoints.map(point=>({...point}));
-config.calibrationDestinations=laserCalibrationDestinations.map(point=>({...point}));
-config.offsetX=0;config.offsetY=0;
-save();
-finishLaserCalibration('Калибровка лазером сохранена: 4 точки');
+ if(!laserCalibrationReady||laserCalibrationNext.disabled||!laserCalibrationCandidate||laserCalibrationSaving)return;
+ if(laserCalibrationStage===4){void commitLaserCalibration();return}
+ laserCalibrationPoints[laserCalibrationStage]={...laserCalibrationCandidate};
+ if(laserCalibrationStage===3){
+   laserCalibrationTransform=calibrationTransform(laserCalibrationPoints);
+   if(!laserCalibrationTransform){
+    setCalibrationNotice('Четыре точки не образуют проекцию. Повтори эту метку или вернись назад.','bad');
+    laserCalibrationNext.disabled=true;return;
+   }
+ }
+ laserCalibrationStage++;updateLaserCalibrationMarker();
 };
 document.addEventListener('keydown',event=>{
-if(event.key==='Escape'&&laserCalibrationStage>=0)finishLaserCalibration('Калибровка отменена');
-else if(event.key==='Escape'&&embeddedGame?.classList.contains('ready'))setGamePaused(!gamePaused);
+ if(laserCalibrationStage>=0){
+  if(event.key==='Escape'){event.preventDefault();if(!laserCalibrationSaving)laserCalibrationCancel.click();}
+  return;
+ }
+ if(event.key==='Escape'&&embeddedGame?.classList.contains('ready'))setGamePaused(!gamePaused);
 });
 document.addEventListener('fullscreenchange',()=>{
-if(!document.fullscreenElement&&laserCalibrationStage>=0)
-finishLaserCalibration('Полноэкранная калибровка отменена');
+ if(laserCalibrationStage>=0&&laserCalibrationReady&&!laserCalibrationSaving&&!calibrationFullscreenActive())
+  finishLaserCalibration('Калибровка прервана: полный экран закрыт. Прежняя сохранена.');
 });
+let calibrationSize=[innerWidth,innerHeight];
+window.addEventListener('resize',()=>{
+ const next=[innerWidth,innerHeight];
+ if(laserCalibrationStage>=0&&laserCalibrationReady&&!laserCalibrationSaving&&
+    next.some((v,i)=>Math.abs(calibrationSize[i]-v)>2)){
+   if(laserCalibrationStage===0&&!laserCalibrationCandidate){laserCalibrationWarmup=2;}
+   else finishLaserCalibration('Размер экрана изменился. Начни заново: прежняя калибровка сохранена.');
+ }
+ calibrationSize=next;
+});
+
 function showShotPreview(element,shot,now,showOnScreen){
 const point=shot?.mapped;
 const visible=showOnScreen&&isHitMarkerVisible()&&getHitMarker()!=='none'&&Number.isFinite(point?.x)&&Number.isFinite(point?.y)&&
@@ -715,19 +830,7 @@ const gameOwnsShotSound=!gamePaused&&(
 );
 if(!gameOwnsShotSound)playShotSound();
 if(laserCalibrationStage>=0){
-laserCalibrationPoints[laserCalibrationStage]=raw;
-if(!laserCalibrationHits.children[laserCalibrationStage]){
-const destination=laserCalibrationDestinations[laserCalibrationStage];
-const hit=document.createElement('span');
-hit.className='calibration-hit';
-hit.style.left=percent(destination.x);
-hit.style.top=percent(destination.y);
-laserCalibrationHits.append(hit);
-}
-const firstShot=laserCalibrationNext.disabled;
-laserCalibrationNext.disabled=false;
-laserCalibrationPrompt.textContent='Можно выстрелить повторно. Нажми «'+laserCalibrationNext.textContent+'», чтобы подтвердить последний выстрел.';
-if(firstShot)laserCalibrationNext.focus({preventScroll:true});
+calibrationRecord(raw);
 return true;
 }
 lastShot={raw,mapped,time:performance.now(),accepted:true};
@@ -770,7 +873,7 @@ const burst=(fieldRaceBurst??(config.fireMode==='burst'))&&laserCalibrationStage
 // In games, a moving edge can create a small fresh patch inside a much larger bright region.
 const dual=config.twoSpots===true&&laserCalibrationStage<0&&calibrationStage<0&&!zeroingStage;
 const groupCandidates=dual||burst||(gameMode&&laserCalibrationStage<0);
-const repeat=config.repeatAtSamePoint&&!burst;
+const repeat=(laserCalibrationStage>=0||config.repeatAtSamePoint)&&!burst;
 if(!previousRed){previousQualified=null;heldSpot=null;burstSpot=null;burstMisses=0;}
 if(!burst){burstSpot=null;burstMisses=0;}
 const kind=dual?(burst?'burst':repeat?'repeat':'pulse'):null;
@@ -874,6 +977,12 @@ if(burst){
 if(best){burstSpot=best;burstMisses=0;}
 else if(++burstMisses>=2){burstSpot=null;burstMisses=2;}
 }
+if(laserCalibrationStage>=0&&(!laserCalibrationReady||laserCalibrationWarmup>0)){
+  if(laserCalibrationReady&&laserCalibrationWarmup>0)laserCalibrationWarmup--;
+  // Keep the new frame as baseline, but never accept a hit while a new label appears.
+  if(best)heldSpot={x:Math.round(best.x),y:Math.round(best.y)};
+  return;
+}
 if(best&&(burstStarted||timestamp-lastShotTime>=(burst?config.burstInterval:config.debounce))){
 if(repeat)heldSpot={x:Math.round(best.x),y:Math.round(best.y)};
 const raw={x:(best.x+0.5)/processingWidth,y:(best.y+0.5)/processingHeight};
@@ -948,6 +1057,7 @@ statusElement.textContent=cameraErrors[error.name]||'Ошибка камеры: 
 }
 }
 async function stopCamera(){
+if(laserCalibrationStage>=0&&!laserCalibrationSaving)finishLaserCalibration('Камера остановлена. Прежняя калибровка сохранена.');
 running=false;runToken++;
 announceDetector();
 if(cameraStream){cameraStream.getTracks().forEach(track=>track.stop());cameraStream=null;}
@@ -1068,8 +1178,8 @@ const preset=[...readyPresets,...config.presets][Number(button.dataset.preset)];
 const {name,...settings}=preset;Object.assign(config,settings);updateGameBrightness();save();openPanel('settings');
 });
 }else if(name==='calibration'){
-panelContent.innerHTML='<p>Для проектора: запусти «Калибровку лазером» и выстрели в каждый маркер. После выстрела нажми «Далее», а после четвёртого — «Сохранить».</p>'+
-'<div class="inline"><button id="calibrateLaser">🎯 Калибровка лазером (4 выстрела)</button></div>'+
+panelContent.innerHTML='<p>Не меняй настройки камеры. Попади в каждую метку и нажми «Далее» мышью. Можно пробовать сколько угодно: берётся последнее попадание. Пятая метка проверяет центр, прежде чем заменить старую калибровку.</p>'+
+'<div class="inline"><button id="calibrateLaser">Калибровка лазером · 5 меток</button></div>'+
 '<p>Запасной способ: отмечай углы видимой проекции мышью на изображении камеры.</p>'+
 '<div class="inline"><button id="calibrate">Указать 4 угла мышью</button><button id="clearCalibration">Сбросить</button></div>'+
 '<p id="calibrationStatus">'+(config.corners.length===4?'Калибровка сохранена.':'Не откалибровано')+'</p>';

@@ -2872,6 +2872,8 @@ function loadFrRoster(){
  return [...FR_DEFAULT_TARGETS];
 }
 const FR_WATCH_MODELS=Object.freeze(['watch_1','watch_2','watch_3']);
+const FR_WATCH_ADVANCE=2.95,FR_WATCH_RECOGNIZE=1.05;
+function frWatchInPlace(r){return !!r.observer&&r.clock-r.observer.at>=FR_WATCH_ADVANCE;}
 function frObserverUpdate(r,roadS){
  const leg=Math.floor(Math.max(0,roadS)/FR_LEG), offset=roadS-leg*FR_LEG;
  const room=offset>=(leg===0?0:29)&&FR_LEG-offset>=108;
@@ -2884,23 +2886,28 @@ function frObserverUpdate(r,roadS){
    const turn=r.watchIndex++, anchor=frRoadPoint(roadS);
    const heading=frRoadPoint(leg*FR_LEG+FR_LEG*.48).yaw;
    r.observer={id:30000+turn,kind:enabled[turn%enabled.length],watch:true,hp:10,at:r.clock,
-     until:r.clock+13.8,exitS:(leg+1)*FR_LEG-18,startS:roadS,anchor,heading,phase:turn*1.7};
+     until:r.clock+13.8,exitS:(leg+1)*FR_LEG-18,startS:roadS,anchor,heading,phase:turn*1.7,announced:false};
    r.watchNext=r.clock+27+(r.seed%7)*.4;
    if(r.gameMode==='hardcore')r.nextSpawnAt=Math.max(r.clock+.65,r.nextSpawnAt);
-   r.watchNotice=true;
  }
- return mayStart&&!r.observer&&r.clock>=r.watchNext-1.55&&r.clock<r.watchNext;
+ if(r.observer&&!r.observer.announced&&r.clock-r.observer.at>=FR_WATCH_RECOGNIZE){
+   r.observer.announced=true;r.watchNotice=true;
+ }
+ return r.observer?.announced===false||(mayStart&&!r.observer&&r.clock>=r.watchNext-1.55&&r.clock<r.watchNext);
 }
 function frObserverStage(actor,clock,roadS,aspect){
  const age=Math.max(0,clock-actor.at), lateral=Math.sin(age*.46+actor.phase)*1.45;
  const fade=frEaseSoft((actor.exitS-roadS)/14);
  const heading=actor.heading;
  const fx=-Math.sin(heading), fz=-Math.cos(heading);
- const along=(roadS-actor.startS)*1.09-86;
- const side=clamp(aspect*.63,.36,1.20)*48+lateral;
+ // A long-to-near entrance, then match the pace of the scene so the model
+ // settles into its usual spot rather than appearing there at full size.
+ const entry=1-frEaseSoft(age/FR_WATCH_ADVANCE);
+ const along=(roadS-actor.startS)*1.09-86-115*entry;
+ const side=clamp(aspect*.63,.36,1.20)*48+lateral+14*entry;
  return {x:actor.anchor.x+fx*along-fz*side,y:actor.anchor.y+33.4+Math.sin(age*.62+actor.phase)*.9,
    z:actor.anchor.z+fz*along+fx*side,
-   scale:3.85*frEaseSoft(age/.85)*fade*(1-.82*frEaseSoft((age-12.5)/1.3)),
+   scale:3.85*frEaseSoft(age/.48)*fade*(1-.82*frEaseSoft((age-12.5)/1.3)),
    yaw:Math.atan2(fx,fz),pitch:-.055,roll:.15+.032*Math.sin(age*.7+actor.phase),vx:fx*16,vy:0,vz:fz*16};
 }
 
@@ -4589,7 +4596,7 @@ function newRun(seed, gameMode = 'classic') {
   const isHardcore = gameMode === 'hardcore';
   return {
     seed,
-    roster:[...frRoster],watchRoster:[...watchRoster],watchNext:4.7+(seed%5)*.21,watchIndex:0,observer:null,watchNotice:false,transientPace:0,
+    roster:[...frRoster],watchRoster:[...watchRoster],watchNext:2.55+(seed%5)*.21,watchIndex:0,observer:null,watchNotice:false,transientPace:0,
     gameMode,
     clock: 0,
     heap: isHardcore||gameMode==='trial'?[]:frRetimeChart(makeChart(seed)),
@@ -4623,7 +4630,7 @@ function advanceRun(r, dt, roadS=frDesiredProgress(r.clock)) {
     if(window)r.nextSpawnAt=Math.max(r.nextSpawnAt,r.clock+.07);
     while(!window&&r.clock>=r.nextSpawnAt){
       const start=r.nextSpawnAt;
-      r.nextSpawnAt+=spawnInterval(start)*(.89+r.rnd()*.22)*(r.observer?.kind?.startsWith('watch_')?.68:1);
+      r.nextSpawnAt+=spawnInterval(start)*(.89+r.rnd()*.22)*(frWatchInPlace(r) ? .68 : 1);
       if(r.active.length<MAX_ACTIVE){
         const next=continuousTarget(r,start);
         next.kind=frRosterKind(next.kind,r.spawnCount,r.roster);
@@ -4637,7 +4644,7 @@ function advanceRun(r, dt, roadS=frDesiredProgress(r.clock)) {
     const head=r.heap[r.next];
     if(window&&head?.at<=r.clock)r.transientPace=Math.max(r.transientPace,r.clock-head.at);
     const clock=r.clock-r.transientPace;
-    const lead=r.observer?Math.min(.8,(r.clock-r.observer.at)*.15):0;
+    const lead=frWatchInPlace(r)?Math.min(.8,(r.clock-r.observer.at-FR_WATCH_ADVANCE)*.15):0;
     while (!window&&r.next < r.heap.length && r.heap[r.next].at <= clock+lead) {
       const next={...r.heap[r.next++],at:r.clock};
       r.wave = next.wave;
@@ -6636,7 +6643,7 @@ function writeHUD() {
   const displaySec=run.trial||isHC?Math.floor(run.clock):Math.max(0,Math.ceil(RUN_TIME-run.clock));
   put(dom.timer,fmtTime(displaySec));
   put(dom.wave,run.trial?'Цели · '+run.spawnCount+' / '+run.trial.count:isHC?'Врагов сейчас · '+run.active.length:frMap().title);
-  const card=$('#fr-watch-count');card.hidden=!run.observer;
+  const card=$('#fr-watch-count');card.hidden=!run.observer?.announced;
   if(run.observer)put(card,'Наблюдатель · '+run.observer.hp+' / 10');
   put(dom.score, String(run.score).padStart(4, '0'));
   put(dom.combo,'Серия · '+run.streak+(run.frLastMiss&&!FRLabs.on('hud-quietmiss')?' · Промах':''));

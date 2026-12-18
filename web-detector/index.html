@@ -51,6 +51,13 @@ background:#0c1d2df6;border:1px solid #437c9b;padding:12px;border-radius:11px;bo
 #gameChoice[hidden]{display:none}
 #gameChoice button{display:block;width:100%;text-align:left;margin:6px 0;padding:11px}
 #gameChoice p{margin:4px 0 10px}
+#gameChoice .game-list h2{margin:0 0 6px;font-size:11px;letter-spacing:.075em;text-transform:uppercase;color:#b8d5e0}
+#gameChoice .game-list-main{padding:9px 10px 4px;border:1px solid #6faeaa9b;border-radius:10px;background:#1a3b42bb;margin-bottom:12px}
+#gameChoice .game-list-main h2{color:#b4eddf}
+#gameChoice .game-list-main button{background:#234950;border-color:#62978f}
+#gameChoice .game-list-tools{padding-top:9px;margin-top:10px;border-top:1px solid #526b7a}
+#gameChoice .game-list-tools h2{color:#b4c9d6}
+#gameChoice .game-list-tools button{border-color:#6488a4;background:#20374c}
 #laserCalibrationScreen{display:none;position:fixed;inset:0;z-index:20;background:#02050a;color:#ecf7ff;overflow:hidden;font:16px system-ui,Arial,sans-serif}
 body.laser-calibration #laserCalibrationScreen{display:block}
 body.laser-calibration #camera{opacity:0!important}
@@ -88,21 +95,27 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <section id="gameChoice" hidden>
 <strong>Выбери игру</strong>
 <p>Выстрелы поступают с камеры, а сама игра открывается здесь же.</p>
-<button data-game="neon">✦ Неоновая аркада — 10 новых игр</button>
+<div class="game-list game-list-main" aria-label="Основные игры"><h2>Основные игры</h2>
 <button data-game="field-race">Полевой рейс · лазер или мышь</button>
 <button data-game="workshop-07">Цех № 7 · лазер или мышь</button>
+<button data-game="zombie">Туманная улица — зомби</button>
+<button data-game="cans">🥫 Жестянки на весу — удерживай банки</button>
+</div>
+<div class="game-list game-list-other" aria-label="Другие игры"><h2>Другие игры</h2>
+<button data-game="neon">✦ Неоновая аркада — 10 новых игр</button>
 <button data-game="arcade">🎯 Laser Arcade — движущиеся шары</button>
 <button data-game="biathlon">🏅 Биатлон — 5 мишеней, 5 выстрелов</button>
 <button data-game="popups">⚡ Быстрые мишени — в случайных местах</button>
 <button data-game="ducks">🦆 Утиная заводь — озеро и летящие утки</button>
-<button data-game="cans">🥫 Жестянки на весу — удерживай банки</button>
 <button data-game="docks">⚓ Ночной порт — сигнальные диски</button>
 <button data-game="quarry">🟠 Эхо карьера — летящие тарелки</button>
 <button data-game="western">⭐ Картонная засада — силуэты</button>
 <button data-game="frost">❄ Полярная станция — порядок вспышек</button>
 <button data-game="volleyball">Лазерный волейбол — на двоих</button>
-<button data-game="zombie">Туманная улица — зомби</button>
+</div>
+<div class="game-list game-list-tools" aria-label="Инструменты"><h2>Инструменты</h2>
 <button data-game="diagnostic">Диагностика задержки — мышь и лазер</button>
+</div>
 </section>
 <section id="panel" hidden><h2 id="panelTitle"></h2><div id="panelContent"></div></section>
 <div id="laserCalibrationScreen">

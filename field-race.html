@@ -2901,7 +2901,7 @@ function frObserverStage(actor,clock,roadS,aspect){
  return {x:actor.anchor.x+fx*along-fz*side,y:actor.anchor.y+33.4+Math.sin(age*.62+actor.phase)*.9,
    z:actor.anchor.z+fz*along+fx*side,
    scale:3.85*frEaseSoft(age/.85)*fade*(1-.82*frEaseSoft((age-12.5)/1.3)),
-   yaw:Math.atan2(fx,fz),pitch:.035,roll:.053*Math.sin(age*.7+actor.phase),vx:fx*16,vy:0,vz:fz*16};
+   yaw:Math.atan2(fx,fz),pitch:-.055,roll:.15+.032*Math.sin(age*.7+actor.phase),vx:fx*16,vy:0,vz:fz*16};
 }
 
 let frRoster=loadFrRoster();

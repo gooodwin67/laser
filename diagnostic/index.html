@@ -11,6 +11,11 @@ canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:crosshai
 :root[data-hit-marker-visible="false"] canvas{cursor:default}
 body.hide-cursor canvas{cursor:none}
 #controls{position:fixed;top:12px;left:12px;max-width:min(550px,calc(100vw - 24px));padding:14px 16px;background:#0b1c2beF;border:1px solid #416884;border-radius:12px;z-index:2;line-height:1.55;pointer-events:auto}
+#controls:not([open]){padding:6px 10px}
+#controls:not([open]) .diagnostic-panel{display:none}
+#controls summary{color:#d7edf7;cursor:pointer;font-size:13px;font-weight:650;user-select:none;line-height:1.55}
+#controls[open] summary{margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid #496980}
+#controls .diagnostic-panel{max-height:calc(100dvh - 90px);overflow:auto}
 h1{font-size:17px;margin:0 0 6px}
 p{margin:5px 0;color:#bdd2e2}
 strong{color:#92edff}
@@ -22,14 +27,17 @@ label{display:inline-block;margin-top:8px;cursor:pointer}
 </head>
 <body>
 <canvas id="surface"></canvas>
-<section id="controls">
+<details id="controls" aria-label="Панель диагностики">
+<summary>Панель диагностики</summary>
+<div class="diagnostic-panel">
 <h1>2D-тест задержки · без Three.js</h1>
 <p><strong>Красные кресты</strong> — клики мыши, <strong>жёлтые</strong> — попадания лазера, <strong>голубой прицел</strong> — последнее положение мыши на Canvas. Для теста лазера включи камеру и откалибруй её в Laser Lab.</p>
 <div><button id="clear" type="button">Очистить следы</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><a id="back" href="../web-detector/">Вернуться в Laser Lab</a></div>
 <label><input id="showSystemCursor" type="checkbox" checked> Показывать системный курсор (сравнить с голубым)</label>
 <div id="stats">Сбор статистики…</div>
 <p id="note">Лазер → кадр измеряется с момента получения координат. Для Web Laser Lab отдельно показано время от публикации выстрела детектором до получения в игре. Экспозиция камеры, распознавание точки и вывод проектором остаются за пределами замера.</p>
-</section>
+</div>
+</details>
 <script type="module" src="../fullscreen.js?local=1"></script>
 <script type="module">
 import { activateHostControl, activateLaserControl, isLocalLaserLab } from '../laser-ui.js?local=1';

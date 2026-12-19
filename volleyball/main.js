@@ -152,12 +152,12 @@ function awardPoint(winner) {
     active = false;
     pauseButton.disabled = true;
     menu.hidden = false;
-    result.textContent = `Победил игрок ${side}. Счёт ${score.left} : ${score.right}.`;
+    result.textContent = `Победил игрок ${side}.`;
     startButton.textContent = 'Сыграть ещё';
     message.textContent = '';
     return;
   }
-  message.textContent = `Очко игроку ${side}`;
+  message.textContent = `Розыгрыш выиграл игрок ${side}`;
   servingSide *= -1;
   rallyBreak = 1.15;
 }

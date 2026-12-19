@@ -86,7 +86,6 @@ body.range-frost,body.biathlon-winter{background-image:linear-gradient(#0a101b20
 </head>
 <body>
 <div id="hud">
-<div class="metric"><small>Очки</small><strong id="score">0</strong></div>
 <div class="metric"><small>Попадания</small><strong id="hits">0</strong></div>
 <div class="metric"><small>Промахи</small><strong id="misses">0</strong></div>
 <div class="metric"><small>Время</small><strong id="timer">60</strong></div>
@@ -424,7 +423,6 @@ function launchExtraMode(mode) {
   const notify=text=>{ element('modeHint').textContent=text; };
 
   function hud() {
-    element('score').textContent=score;
     element('hits').textContent=hits;
     element('misses').textContent=misses;
     element('timer').textContent=Math.max(0,Math.ceil(duration-clock));
@@ -578,7 +576,7 @@ function launchExtraMode(mode) {
       if(clock>=duration) {
         active=false;
         element('panelTitle').textContent='Раунд завершён';
-        element('panelDescription').textContent=score+' очков · '+hits+' попаданий · '+misses+' ошибок';
+        element('panelDescription').textContent=hits+' попаданий · '+misses+' ошибок';
         start.textContent='Ещё раз';
         panel.style.display='grid';
       }
@@ -660,7 +658,7 @@ const availableModes={
 arcade:{title:'LASER ARCADE',description:'Три круглые спортивные мишени: две движущиеся, одна неподвижная. 60 секунд на максимальный счёт.'},
 biathlon:{title:'БИАТЛОН · ЗИМНИЙ РУБЕЖ',description:'Пять чёрных отверстий на едином стальном щите. Пять патронов, белые заслонки поднимаются снизу. Выбирай стрельбу стоя (115 мм) или лёжа (45 мм). Попадания оставляют следы на металле.'},
 popups:{title:'БЫСТРЫЕ МИШЕНИ',description:'Спортивная мишень появляется в случайном месте, исчезает через 2 секунды. Успей попасть за 60 секунд.'},
-ducks:{title:'УТИНАЯ ЗАВОДЬ',description:'Утреннее озеро: летящие утки, 60 секунд, 100 очков за попадание. Утки улетают и появляются снова.'}
+ducks:{title:'УТИНАЯ ЗАВОДЬ',description:'Утреннее озеро: летящие утки, Раунд длится 60 секунд. Утки улетают и появляются снова.'}
 };
 const requestedMode=new URLSearchParams(location.search).get('mode');
 const gameMode=Object.hasOwn(availableModes,requestedMode)?requestedMode:'arcade';
@@ -1239,7 +1237,6 @@ target.duck.visible=true;resetDuck(target,index);
 
 let lastFrameTimestamp=gameTime();
 let toastTimer=0;
-const scoreElement=document.getElementById('score');
 const hitsElement=document.getElementById('hits');
 const missesElement=document.getElementById('misses');
 const timerElement=document.getElementById('timer');
@@ -1257,7 +1254,6 @@ laserDebugElement.textContent='Выстрелов с камеры: '+receivedSho
 }
 
 function refreshHud(){
-scoreElement.textContent=String(score);
 hitsElement.textContent=String(hits);
 missesElement.textContent=String(misses);
 }
@@ -1361,7 +1357,7 @@ if(gameMode==='biathlon')biathlonPosture.disabled=false;
 document.getElementById('panelTitle').textContent='Раунд завершён';
 document.getElementById('panelDescription').textContent=
 (gameMode==='biathlon'?'Закрыто мишеней: '+hits+'/5. ':'')+
-'Очки: '+score+' · Попаданий: '+hits+' · Промахов: '+misses;
+'Попаданий: '+hits+' · Промахов: '+misses;
 document.getElementById('playButton').textContent='Ещё раз';
 overlayElement.style.display='grid';
 }

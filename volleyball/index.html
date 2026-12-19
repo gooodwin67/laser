@@ -14,6 +14,7 @@
     button { border: 1px solid #546a80; border-radius: 8px; background: #182b3c; padding: 9px 14px; cursor: pointer }
     #controls { position: fixed; top: 10px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 12px }
     #controls a { padding: 8px }
+    #scoreboard[hidden] { display: none }
     #scoreboard { position: fixed; top: 10px; left: 12px; display: flex; gap: 10px; pointer-events: none }
     .score { border-left: 3px solid currentColor; border-radius: 6px; background: #101b28e8; padding: 5px 10px; font-size: 13px }
     .score strong { margin-left: 6px; color: #fff; font-size: 21px; font-variant-numeric: tabular-nums }
@@ -33,7 +34,7 @@
 </head>
 <body>
   <canvas aria-label="Волейбольное поле"></canvas>
-  <div id="scoreboard" aria-label="Счёт">
+  <div id="scoreboard" aria-hidden="true" hidden>
     <div class="score left">Слева <strong id="score-left">0</strong></div>
     <div class="score right">Справа <strong id="score-right">0</strong></div>
   </div>
@@ -43,7 +44,7 @@
     <section class="panel" aria-labelledby="title">
       <h1 id="title">Лазерный волейбол</h1>
       <p>Один игрок слева, другой справа. Стреляйте лазером или щёлкайте мышью по мячу, пока он на вашей стороне. Попадание ниже центра поднимает мяч выше.</p>
-      <p id="result">Мяч коснулся поля соперника — очко. Матч до 7 очков.</p>
+      <p id="result">Не дай мячу коснуться своего поля. Для победы выиграй семь розыгрышей.</p>
       <button id="start" type="button">Начать матч</button>
     </section>
   </div>

@@ -496,7 +496,7 @@ THE SOFTWARE.
 <div id="cross" aria-hidden="true"></div>
 
 <footer id="dash" hidden>
-  <div class="glass takings"><span>ОЧКИ</span><strong id="score">0000</strong><small id="combo">Серия · 0</small></div>
+  <div class="glass takings"><small id="combo">Серия · 0</small></div>
   <div class="glass transport"><strong id="speed">58</strong><span>км/ч</span><small id="surface">По колее</small></div>
   <div class="glass charge"><span id="fr-charge-label">ЗАРЯД БОРТА</span><div class="chargebar"><i id="battery"></i></div><small id="power">100%</small></div>
 </footer>
@@ -509,10 +509,7 @@ THE SOFTWARE.
     <div class="micro"><i></i><span>АРКАДА / ПОЛЕВОЙ РЕЙС</span><b>07</b></div>
     <h1 id="menu-title">ГРУНТОВКА<span>.</span></h1>
     <p class="lead" id="menu-copy">Грунтовка, пыль и кузов пикапа. Сбивай врагов точным щелчком и довези заряд борта до финиша — или проверь себя в Хардкоре.</p>
-    <div id="record-badge" class="record-badge" hidden>
-      <span>ЛУЧШИЙ РЕЙС</span>
-      <div><strong id="best-score">0</strong> · <b id="best-tier">—</b></div>
-    </div>
+    
     <div id="results" class="results" hidden></div>
     <section id="fr-placement" hidden aria-label="Место в выживании">
       <strong id="fr-place-line"></strong><small id="fr-place-note" role="status"></small>
@@ -5895,7 +5892,7 @@ const cross = $('#cross'), results = $('#results'), startBtn = $('#start'), rest
 const perf = $('#perf'), labButton = $('#test-models');
 
 const dom = Object.fromEntries(
-  ['clock-label','wave','timer','score','combo','speed','surface','power','bright-value','menu-title','menu-copy','best-score','best-tier']
+  ['clock-label','wave','timer','combo','speed','surface','power','bright-value','menu-title','menu-copy']
     .map(id => [id, $('#' + id)])
 );
 const put = (n, text) => { if (n && n.textContent !== text) n.textContent = text; };
@@ -5923,20 +5920,6 @@ const screenPos = ev => {
   return { u:(ev.clientX-box.left)/(box.width||width), v:(ev.clientY-box.top)/(box.height||height),
     x:ev.clientX,y:ev.clientY,kind:ev.pointerType };
 };
-
-function refreshRecordBadge() {
-  const rec = loadRecords();
-  const badge = $('#record-badge');
-  if((mode==='result'&&run?.gameMode==='hardcore')||gameModeSel.value!=='classic'){badge.hidden=true;return;}
-  if (rec.bestScore > 0) {
-    badge.hidden = false;
-    badge.firstElementChild.textContent = 'ЛУЧШИЙ РЕЙС';
-    put(dom['best-score'], rec.bestScore.toLocaleString('ru-RU'));
-    put(dom['best-tier'], rec.bestTier);
-  } else {
-    badge.hidden = true;
-  }
-}
 
 const REPLAY_KINDS=Object.keys(DRONE_META);
 const REPLAY_VIEWS=Object.freeze({
@@ -6118,7 +6101,7 @@ function updateReplayUI(frame){
   replaySeek.value=String(frame.t);
   replaySeek.setAttribute('aria-valuetext',fmtTime(frame.t)+' из '+fmtTime(duration));
   put(replayClock,fmtTime(frame.t)+' / '+fmtTime(duration));
-  put(replayReadout,run?.gameMode==='hardcore'?'Заряд '+Math.round(frame.car[9])+'%':'Очки '+Math.round(frame.car[8])+(run?.trial?' · Патроны '+(run.trial.unlimited?'∞':frame.car[10]+' / '+run.trial.ammo):' · Заряд '+Math.round(frame.car[9])+'%'));
+  put(replayReadout,run?.trial?'Патроны '+(run.trial.unlimited?'∞':frame.car[10]+' / '+run.trial.ammo):'Заряд '+Math.round(frame.car[9])+'%');
   put(replayPlay,replayWatch.playing?'Пауза':frame.t>=duration?'Сначала':'Продолжить');
 }
 function setReplayPlaying(on){
@@ -6379,8 +6362,7 @@ function boot() {
     frWater=createFrWater(T,scene);
 
     setLook(true);
-    refreshRecordBadge();
-  } catch (e) {
+    } catch (e) {
     blocked('Не удалось запустить 3D. Открой этот HTML в браузере с включённым WebGL 2.', e);
   }
 }
@@ -6495,7 +6477,6 @@ function uiMode(value,writeResult=true) {
   $('#fr-race-select').hidden=survivalResult||!idle&&!ended;
   $('.fr-secondary').hidden=survivalResult;
   $('#controls').hidden=survivalResult;
-  if(survivalResult)$('#record-badge').hidden=true;
   document.body.classList.toggle('play', play);
   document.body.classList.toggle('hardcore', play && isHC);
   if (!play) document.body.classList.remove('low-charge', 'final-wave', 'hardcore');
@@ -6545,8 +6526,7 @@ function uiMode(value,writeResult=true) {
 
 function showResults() {
   const g = gradeRun(run);
-  const { isNewBest } = run.trial||run.frExperimental?{isNewBest:false}:saveRecords(run,g.tier);
-  refreshRecordBadge();
+  if(!run.trial&&!run.frExperimental)saveRecords(run,g.tier);
   results.replaceChildren();
   const isHC = run.gameMode === 'hardcore';
   const rows=run.trial?[['Выстрелы',frAmmoText(run)],['Попадания',String(run.hits)],['Промахи',String(run.misses)],['Целей появилось',run.spawnCount+' / '+run.trial.count],['Время',fmtTime(run.clock)],['Очки',String(run.score)]]:isHC?[
@@ -6555,7 +6535,6 @@ function showResults() {
     ['Сбито', String(run.hits+(run.chainDowns??0))],
     ['Выстрелов', String(run.pulses)]
   ] : [
-    ['Очки' + (isNewBest ? ' ★' : ''), run.score.toLocaleString('ru-RU')],
     ['Точность', Math.round(g.accuracy * 100) + '%'],
     ['Серия', run.longest],
     ['Сбито', run.hits + '/' + run.heap.length],
@@ -6860,7 +6839,6 @@ function writeHUD() {
   put(dom.wave,run.trial?'Цели · '+run.spawnCount+' / '+run.trial.count:isHC?'Врагов сейчас · '+run.active.length:frMap().title);
   const card=$('#fr-watch-count');card.hidden=!run.observer?.announced;
   if(run.observer)put(card,'Наблюдатель · '+run.observer.hp+' / 10');
-  put(dom.score, String(run.score).padStart(4, '0'));
   put(dom.combo,'Серия · '+run.streak+(run.frLastMiss&&!FRLabs.on('hud-quietmiss')?' · Промах':''));
   put(dom.power,run.trial?frAmmoText(run,{remaining:true}):Math.round(run.charge)+'%');
   put(dom.speed,String(frPhysicalKmh(velocity,s)));
@@ -7128,7 +7106,6 @@ rainSwitch.addEventListener('change',()=>{
   applyEnvironment('rain');
 });
 for (const f of [quality, preset]) f.addEventListener('change', () => setLook(true));
-gameModeSel.addEventListener('change', refreshRecordBadge);
 detail.addEventListener('change', () => {
   drones?.setDetail(detail.value);
   if (mode === 'test') exhibits?.show(detail.value);

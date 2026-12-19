@@ -77,18 +77,18 @@ function ok(value,x,y,c){
  run.hits++;run.streak++;
  const delta=Math.round(value*(1+Math.min(.6,(run.streak-1)*.06)));
  run.points+=delta;
- bits.push({x,y,c,delta,life:.78});
+ bits.push({x,y,c,life:.43});
  sound(420+Math.min(550,35*run.streak),'triangle');
 }
 function miss(){run.misses++;run.streak=0}
 function penalty(value){miss();run.points=Math.max(0,run.points-value);sound(149,'triangle')}
-function bonus(value,message){run.points+=value;note('+'+value+'  '+message);sound(880)}
+function bonus(value,message){run.points+=value;note(message);sound(880)}
 function makeGame(){
  run={points:0,hits:0,misses:0,streak:0,left:config.duration,level:config.difficulty,duration:config.duration};
  bits=[];banner=null;game=chosen.create({speed:multipliers[config.difficulty],ok,miss,penalty,bonus,note});last=null;
 }
 function status(){
- $('score').textContent=run.points||0;$('time').textContent=Math.ceil(run.left??config.duration);
+ $('time').textContent=Math.ceil(run.left??config.duration);
  $('streak').textContent=run.streak||0;
 }
 function show(next){
@@ -106,10 +106,9 @@ function record(){
  return best;
 }
 function finish(){
- const best=record();
+ record();
  show('done');$('dialogTag').textContent='РАУНД ЗАВЕРШЁН';$('dialogTitle').textContent=chosen.n;
- $('dialogText').textContent=run.points+' очков · '+run.hits+' успешных действий';
- $('records').textContent='Рекорд для этих настроек: '+best;
+ $('dialogText').textContent=run.hits+' успешных действий';
  $('start').textContent='Сыграть ещё';status();$('start').focus({preventScroll:true});
 }
 function select(mode){
@@ -185,9 +184,8 @@ function frame(stamp){
  if(game&&screen!=='list'){
   game.draw(g);
   if(screen==='round'){
-   for(const b of bits){ctx.globalAlpha=clamp(b.life/.78,0,1);const t=1-b.life/.78;
+   for(const b of bits){ctx.globalAlpha=clamp(b.life/.43,0,1);const t=1-b.life/.43;
     if(!reduced){ring(b.x,b.y,10+t*45,b.c);ring(b.x,b.y,3+t*25,b.c,.54)}
-    text('+'+b.delta,b.x,b.y-22-t*40,24,b.c);
    }
    ctx.globalAlpha=1;
    if(banner){box(500,548,410,35,'#0e2036');text(banner.message,500,548,18,'#d7fcec')}

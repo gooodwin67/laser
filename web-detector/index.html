@@ -91,18 +91,18 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <div id="gameLoading" hidden><span>Загрузка игры…</span><button id="cancelGameLoad" type="button">К играм</button></div>
 <button id="gamePause" type="button" hidden>Пауза</button>
 <div id="shotPreview" hidden aria-hidden="true"></div><div id="shotPreviewSecond" hidden aria-hidden="true"></div>
-<div id="toolbar"><button id="cameraButton">▶ Камера</button><button data-menu="presets">Пресеты</button><button data-menu="settings">Настройки</button><button data-menu="optics">🔎 Оптика / Зум</button><button data-menu="calibration">Калибровка</button><button data-menu="zeroing">Пристрелка</button><button id="showMask">Маска</button><button id="compareMask" type="button" title="Кадр анализа с подсветкой маски. Жёлтый — активные пиксели, голубой — кандидаты.">Кадр + маска</button><button id="viewButton">🎮 Игры</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><span id="status">Камера выключена</span></div>
+<div id="toolbar"><button id="cameraButton">▶ Камера</button><button data-menu="settings">Настройки</button><button data-menu="calibration">Калибровка</button><button id="compareMask" type="button" title="Кадр анализа с подсветкой маски. Жёлтый — активные пиксели, голубой — кандидаты.">Кадр + маска</button><button id="viewButton">🎮 Игры</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><span id="status">Камера выключена</span></div>
 <section id="gameChoice" hidden>
 <strong>Выбери игру</strong>
 <p>Выстрелы поступают с камеры, а сама игра открывается здесь же.</p>
 <div class="game-list game-list-main" aria-label="Основные игры"><h2>Основные игры</h2>
-<button data-game="field-race">Полевой рейс · лазер или мышь</button>
-<button data-game="workshop-07">Цех № 7 · лазер или мышь</button>
+<button data-game="field-race">Полевой рейс</button>
+<button data-game="workshop-07">Цех № 7</button>
 <button data-game="zombie">Туманная улица — зомби</button>
 <button data-game="cans">🥫 Жестянки на весу — удерживай банки</button>
 </div>
 <div class="game-list game-list-tools" aria-label="Инструменты"><h2>Инструменты</h2>
-<button data-game="diagnostic">Диагностика задержки — мышь и лазер</button>
+<button data-game="diagnostic">Диагностика задержки</button>
 </div>
 <div class="game-list game-list-other" aria-label="Другие игры"><h2>Другие игры</h2>
 <button data-game="neon">✦ Неоновая аркада — 10 новых игр</button>
@@ -117,7 +117,7 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <button data-game="volleyball">Лазерный волейбол — на двоих</button>
 </div>
 </section>
-<section id="panel" hidden><h2 id="panelTitle"></h2><div id="panelContent"></div></section>
+<section id="panel" hidden><h2 id="panelTitle"></h2><div id="panelContent"></div><fieldset id="settings-tools" class="fire-settings" hidden><legend>Инструменты камеры</legend><div class="inline"><button data-menu="presets">Пресеты</button><button data-menu="optics">🔎 Оптика / Зум</button><button data-menu="zeroing">Пристрелка</button><button id="showMask">Маска</button></div></fieldset></section>
 <div id="laserCalibrationScreen">
 <div id="laserCalibrationInstructions"><strong id="laserCalibrationTitle">Калибровка лазером · 1/5</strong>
 <small id="laserCalibrationPrompt" role="status" aria-live="polite"></small></div>
@@ -1118,6 +1118,10 @@ const titles={presets:'Пресеты',settings:'Настройки Laser Lab',
 optics:'Оптика, зум и область распознавания',
 calibration:'Калибровка проекции',zeroing:'Пристрелка / офсет'};
 panelTitle.textContent=titles[name];
+const settingsTools=document.getElementById('settings-tools');
+settingsTools.hidden=name!=='settings';
+const fromTools=['presets','optics','zeroing'].includes(name);
+if(!fromTools)panel.scrollTop=0;
 if(name==='settings'){
 panelContent.innerHTML=
 (portableClient?'<fieldset class="fire-settings"><legend>Настройки в файле</legend>'+
@@ -1205,6 +1209,11 @@ setting('Офсет X','offsetX',-0.5,0.5,0.001,'Поправка по гори�
 setting('Офсет Y','offsetY',-0.5,0.5,0.001,'Поправка по вертикали в долях высоты игрового экрана.');
 document.getElementById('startZeroing').onclick=()=>{zeroingStage=1;panel.hidden=true;displayHint('Можешь сделать несколько выстрелов. После последнего щёлкни мышью по точке прицеливания.');};
 document.getElementById('resetZeroing').onclick=()=>{config.offsetX=0;config.offsetY=0;save();openPanel('settings');openPanel('zeroing');};
+}
+if(fromTools){
+ const back=document.createElement('button');back.type='button';back.id='back-to-settings';back.textContent='← К настройкам';
+ back.onclick=()=>{openPanel('settings');settingsTools.scrollIntoView({block:'end'});};
+ panelContent.prepend(back);panel.scrollTop=0;
 }
 panelContent.querySelectorAll('[data-key]').forEach(element=>element.addEventListener('input',()=>{
 const key=element.dataset.key;

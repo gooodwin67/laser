@@ -215,6 +215,25 @@ body.play.has-pointer #cross{display:block}
 #lab-roster-items input,#lab-observers-items input{accent-color:var(--mint)}
 #lab-roster-all{padding:4px 8px;min-height:27px;font-size:11px}
 #lab-roster-message{margin-left:7px;color:var(--dim);font-size:11px}
+.lab-controls{padding:9px 12px}
+#lab-roster,#lab-observers{margin-bottom:5px;padding-block:2px 4px}
+#lab-roster-items label,#lab-observers-items label{min-height:23px}
+#lab-adjust summary{cursor:pointer;color:var(--dim);font-size:12px;padding:3px 1px}
+#lab-adjust[open] summary{margin-bottom:8px}
+#lab-roster-all{margin-top:3px}
+#roster-start-warning{font-size:12px;color:#ffd9a8;margin:6px 0 0}
+#model-lab #lab-observers-items{grid-template-columns:repeat(3,1fr)}
+@media(max-width:450px){
+ #model-lab #lab-roster-items{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:1px}
+ #model-lab #lab-roster-items label{font-size:clamp(9px,2.7vw,12px);gap:1px;min-height:27px}
+ #model-lab #lab-roster-items input{margin-inline:0 2px}
+ #lab-roster-message{margin-left:5px}
+}
+@media(max-height:460px){
+ #lab-roster-items label,#lab-observers-items label{min-height:20px;font-size:11px}
+ #lab-roster,#lab-observers{margin-bottom:3px}
+}
+
 @media(max-width:450px){#lab-roster-items{grid-template-columns:repeat(2,1fr)}}
 .lab-select-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:750}
 .lab-select-row select{max-width:190px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#2b3a38;color:var(--ink)}
@@ -524,6 +543,7 @@ THE SOFTWARE.
       <button id="restart" class="outline" type="button" hidden>Сначала</button>
       <button id="replay-result" class="outline" type="button" hidden>▶ Повтор</button>
     </div>
+    <p id="roster-start-warning" role="status" hidden></p>
     <div class="fr-secondary">
       <button id="fr-settings-open" class="outline" type="button" aria-haspopup="dialog">Настройки</button>
       <button id="fr-open" class="outline" type="button" aria-haspopup="dialog">Дополнения <span id="fr-lab-count"></span></button>
@@ -569,16 +589,16 @@ THE SOFTWARE.
     <button type="button" id="lab-close" class="outline">← В меню</button>
   </div>
   <div class="lab-controls glass">
-    <fieldset id="lab-roster"><legend>Виды врагов в рейсе</legend>
+    <fieldset id="lab-roster"><legend>Враги · передний и задний ряды</legend>
      <div id="lab-roster-items"></div><button id="lab-roster-all" type="button" class="outline">Включить всех</button>
      <small id="lab-roster-message" aria-live="polite"></small>
     </fieldset>
-    <fieldset id="lab-observers"><legend>Наблюдатели · 10 попаданий</legend><div id="lab-observers-items"></div></fieldset>
+    <fieldset id="lab-observers"><legend>Наблюдатели · верхний ряд</legend><div id="lab-observers-items"></div></fieldset>
+    <details id="lab-adjust"><summary>Положение моделей и экспорт JSON</summary>
     <div class="lab-select-row">
-      <label for="lab-model-select">Враг</label>
+      <label for="lab-model-select">Настраивать</label>
       <select id="lab-model-select">
-        <option value="all">Новые враги</option>
-        <option value="old">Старые враги</option><option value="watch">Наблюдатели</option>
+        <option value="all">Все модели</option>
         <option value="enemy_1">Старый 1</option><option value="new_1">Новый 1</option>
         <option value="enemy_2">Старый 2</option><option value="new_2">Новый 2</option>
         <option value="enemy_3">Старый 3</option><option value="new_3">Новый 3</option>
@@ -601,6 +621,7 @@ THE SOFTWARE.
     </div>
     <p id="lab-status" role="status" aria-live="polite"></p>
     <textarea id="lab-json" aria-label="Данные для копирования" readonly hidden></textarea>
+    </details>
   </div>
 </section>
 
@@ -687,7 +708,7 @@ THE SOFTWARE.
     <div class="fr-lab-top"><div><h2 id="fr-lab-title">Дополнения</h2><p>Окружение, эффекты и подсказка о промахе.</p></div><button id="fr-close" class="outline" type="button" aria-label="Закрыть дополнения">×</button></div>
     <section class="fr-addon-row" aria-label="Противники и взрывы">
       <button id="test-models" class="outline" type="button" title="Состав рейса и просмотр моделей">Выбрать врагов</button><div class="fr-scenic-row">
-  <label for="fr-scenic-cinema"><input id="fr-scenic-cinema" type="checkbox"> Объёмные взрывы</label>
+  <label for="fr-scenic-cinema"><input id="fr-scenic-cinema" type="checkbox" checked> Объёмные взрывы</label>
   <label for="fr-scenic-rate">Взрывов в минуту <input id="fr-scenic-rate" type="number" min="0" max="60" step="1" value="8" inputmode="numeric"></label>
   <small>0 отключает взрывы окружения. Частота действует и с галочкой, и без неё.</small>
 </div>
@@ -976,6 +997,7 @@ function makeGround(origin, style, density, quality) {
   g.setAttribute('normal', new T.BufferAttribute(N, 3));
   g.setAttribute('uv', new T.BufferAttribute(UV, 2));
   if(cover)g.setAttribute('meadowCover',new T.BufferAttribute(cover,1));
+  g.userData.groundColumns=cols.length;
   g.setIndex(I);
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -1572,6 +1594,23 @@ function createLandscape(scene, { look = 'sunset', quality = 'balanced' } = {}) 
 
   return {
     root,
+    groundHeight(s,x){
+      const id=Math.floor(s/TILE),g=tiles.get(id)?.userData.land;
+      if(!g)return terrainY(s,x);
+      const cols=g.userData.groundColumns,p=g.attributes.position;
+      const row=clamp((s-id*TILE)/TILE,0,1)*q.rows;
+      const i=Math.min(q.rows-1,Math.floor(row)), u=row-i, top=i*cols, bot=top+cols;
+      const lerp=(a,b,t)=>a+(b-a)*t;
+      const colX=j=>lerp(p.getX(top+j),p.getX(bot+j),u);
+      if(x<colX(0)||x>colX(cols-1))return terrainY(s,x);
+      let l=0,r=cols-1;
+      while(r-l>1){const m=(l+r)>>1;if(x<colX(m))r=m;else l=m;}
+      const diagX=lerp(p.getX(top+l),p.getX(bot+r),u);
+      const diagY=lerp(p.getY(top+l),p.getY(bot+r),u);
+      const edgeX=x<diagX?colX(l):colX(r), edgeY=x<diagX?
+        lerp(p.getY(top+l),p.getY(bot+l),u):lerp(p.getY(top+r),p.getY(bot+r),u);
+      return Math.abs(diagX-edgeX)<1e-8?diagY:lerp(diagY,edgeY,(x-diagX)/(edgeX-diagX));
+    },
     tune(state,wet=false){
       if(!isSuper)return;
       // These maps are already dark and were multiplied by dark vertex colors too.
@@ -2866,7 +2905,7 @@ function loadFrRoster(){
   const a=JSON.parse(localStorage.getItem(FR_ROSTER_KEY)??'null');
   if(Array.isArray(a)){
    const active=FR_TARGET_KINDS.filter(k=>a.includes(k));
-   if(active.length)return active;
+   return active;
   }
  }catch{}
  return [...FR_DEFAULT_TARGETS];
@@ -2925,16 +2964,15 @@ function mountFrRoster(){
  const inputs=[];
  const refresh=()=>{
   for(const [type,checkbox] of inputs)checkbox.checked=frRoster.includes(type);
-  msg.textContent='В рейсе: '+frRoster.length+' из '+FR_TARGET_KINDS.length+' · просмотр моделей работает независимо.';
+  msg.textContent='В рейсе: '+frRoster.length+' из '+FR_TARGET_KINDS.length+' · галочки действуют сразу.';
  };
- for(const key of FR_TARGET_KINDS){
+ for(const key of [...FR_DEFAULT_TARGETS,...FR_TARGET_KINDS.filter(k=>k.startsWith('enemy_'))]){
   const button=document.createElement('label'),check=document.createElement('input');
   check.type='checkbox';check.dataset.targetKind=key;
   button.append(check,document.createTextNode(' '+DRONE_META[key].name));
   g.append(button);inputs.push([key,check]);
   check.addEventListener('change',()=>{
    const next=FR_TARGET_KINDS.filter(type=>inputs.some(([id,input])=>id===type&&input.checked));
-   if(!next.length){refresh();msg.textContent='Оставь хотя бы одного врага для рейса.';return;}
    frRoster=next;
    try{localStorage.setItem(FR_ROSTER_KEY,JSON.stringify(next));}catch{}
    refresh();
@@ -5057,6 +5095,25 @@ function createDisplayCatalog(scene, factory) {
   root.visible = false;
   scene.add(root);
   let level = null, items = {};
+  const v=new T.Vector3(), q=new T.Quaternion(), euler=new T.Euler();
+  function contactSamples(group,box){
+    const lower=new Map(), nx=9, nz=9;
+    const dx=Math.max(.001,box.max.x-box.min.x),dz=Math.max(.001,box.max.z-box.min.z);
+    group.updateMatrixWorld(true);
+    for(const node of group.children){
+      // Check the fixed chassis. The spinning propellers are above it in parking pose.
+      if(!node.isMesh||!node.geometry?.attributes.position)continue;
+      const p=node.geometry.attributes.position;
+      for(let i=0;i<p.count;i++){
+        v.fromBufferAttribute(p,i).applyMatrix4(node.matrixWorld);
+        const j=Math.min(nx-1,Math.floor((v.x-box.min.x)/dx*nx));
+        const k=Math.min(nz-1,Math.floor((v.z-box.min.z)/dz*nz));
+        const index=k*nx+j;
+        if(!lower.has(index)||v.y<lower.get(index).y)lower.set(index,v.clone());
+      }
+    }
+    return [...lower.values()];
+  }
 
   return {
     root,
@@ -5069,6 +5126,9 @@ function createDisplayCatalog(scene, factory) {
         items = {};
         for (const m of LAB_MODELS) {
           const inst = factory.instantiate(m.kind, key);
+          const box=new T.Box3().setFromObject(inst.group);
+          inst.parkLift=Math.max(0,-box.min.y);
+          inst.contact=contactSamples(inst.group,box);
           items[m.kind] = inst;
           root.add(inst.group);
         }
@@ -5076,14 +5136,29 @@ function createDisplayCatalog(scene, factory) {
       root.visible = true;
     },
     preview(keys){for(const [k,v] of Object.entries(items))v.group.visible=keys.has(k);},
-    pose(k, point, frameYaw, p, dt) {
+    pose(k, point, frameYaw, p, dt, surface, truckY) {
       const inst = items[k];
       if (!inst) return;
       const rad = PI / 180;
       inst.group.position.copy(point);
-      inst.group.rotation.set(p.pitch * rad, frameYaw - p.yaw * rad, p.roll * rad, 'YXZ');
+      euler.set(p.pitch * rad, frameYaw - p.yaw * rad, p.roll * rad, 'YXZ');
+      if(p.ground){
+        const center=surface(-point.z,point.x);
+        let contact=center+inst.parkLift*p.scale;
+        if(p.flight<.50){
+          q.setFromEuler(euler);
+          for(const pt of inst.contact){
+            v.copy(pt).multiplyScalar(p.scale).applyQuaternion(q);
+            contact=Math.max(contact,surface(-point.z-v.z,point.x+v.x)-v.y);
+          }
+        }
+        const base=center+inst.parkLift*p.scale;
+        const blend=clamp(p.flight*2.3,0,1), weight=blend*blend*(3-2*blend);
+        inst.group.position.y=base+(contact-base)*(1-weight)+Math.max(.5,truckY+p.airLift-center)*p.flight+.045;
+      }
+      inst.group.rotation.copy(euler);
       inst.group.scale.setScalar(p.scale);
-      for (const pr of inst.props) pr.group.rotation.y += pr.dir * dt * 36;
+      for (const pr of inst.props) pr.group.rotation.y += pr.dir * dt * 36 * p.spin;
     },
     hide() { root.visible = false; }
   };
@@ -5093,7 +5168,7 @@ function mountLab($, { aspect, detail, exit, reduced }) {
   const round = x => Math.round(x * 1000) / 1000;
   const fresh = () => Object.fromEntries(Object.keys(LAB_FIELDS).map(k => [k, 0]));
   const makeState = () => ({
-    selection: 'all', wobble: !reduced, common: fresh(),
+    selection: 'all', wobble: !reduced, common: {x:0,y:-1.1,z:2.5,pitch:-45,yaw:-6,roll:-2},
     individual: Object.fromEntries(LAB_MODELS.map(m => [m.kind, fresh()]))
   });
   let state = makeState();
@@ -5103,25 +5178,149 @@ function mountLab($, { aspect, detail, exit, reduced }) {
   const inputs = Object.keys(LAB_FIELDS).map(k => [k, $('#lab-' + k), $('#lab-value-' + k)]);
 
   const labSingle=()=>!!state.individual[state.selection];
-  const labView=()=>LAB_MODELS.filter(m=>labSingle()?m.kind===state.selection:
-    state.selection==='old'?m.kind.startsWith('enemy_'):state.selection==='watch'?m.kind.startsWith('watch_'):m.kind.startsWith('new_'));
-  function labTransform(m, asp, t = 0) {
-    const local = state.individual[m.kind], d = k => state.common[k] + local[k];
-    const narrow = asp < 0.83;
-    const spacing = narrow ? clamp(asp * 7.9, 3.1, 4.4) : clamp(asp * 4.25, 4.2, 6.1);
-    const side = labSingle()?0:narrow?(m.slot%2?1:-1):(m.slot-1.5);
-    const y = narrow ? (m.slot < 2 ? 9.1 : 5.3) : 6.0;
-    const z = narrow ? (m.slot < 2 ? 22.6 : 20.9) : 23.7;
-    const a = state.wobble && t !== 0 ? t : 0;
-    const diff = (f, p) => a ? Math.sin(a * f + p) - Math.sin(p) : 0;
+  const transitions=new Map();
+  let labClock=0;
+  const watching=m=>m.kind.startsWith('watch_');
+  const enabled=m=>(watching(m)?watchRoster:frRoster).includes(m.kind);
+  const mix=(a,b,u)=>a+(b-a)*u;
+  const ramp=u=>u*u*(3-2*u);
+  const phaseProgress=(v,t)=>ramp(clamp((t-v.start)/v.duration,0,1));
+  function progress(v,t){return mix(v.from,v.to,phaseProgress(v,t));}
+  // One continuous curve per move; no junction at which banking can jump.
+  const watcherFlights=new Map();
+  const turnRad=PI/180, turnDeg=180/PI;
+  const point=(x,y,z)=>({x,y,z});
+  const plus=(p,v,n)=>point(p.x+v.x*n,p.y+v.y*n,p.z+v.z*n);
+  const direction=(a,b)=>{const x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,n=Math.hypot(x,y,z)||1;return point(x/n,y/n,z/n);};
+  const bearing=yaw=>point(-Math.sin(yaw*turnRad),0,-Math.cos(yaw*turnRad));
+  const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z);
+  const easeFlight=u=>u*u*u*(10+u*(-15+6*u));
+  const signedAngle=(a,b)=>Math.atan2(Math.sin((b-a)*turnRad),Math.cos((b-a)*turnRad))*turnDeg;
+  function flightPose(points,u){
+    const [a,b,c,d]=points, v=1-u;
+    const value=k=>v*v*v*a[k]+3*v*v*u*b[k]+3*v*u*u*c[k]+u*u*u*d[k];
+    const tangent=k=>3*(v*v*(b[k]-a[k])+2*v*u*(c[k]-b[k])+u*u*(d[k]-c[k]));
+    const accel=k=>6*(v*(c[k]-2*b[k]+a[k])+u*(d[k]-2*c[k]+b[k]));
+    const dx=tangent('x'),dy=tangent('y'),dz=tangent('z');
+    const horizontal=Math.hypot(dx,dz)||.001, n=Math.hypot(horizontal,dy);
     return {
-      x: side * spacing + d('x') + 0.11 * diff(1.65, m.phase),
-      y: Math.max(0.82, y + d('y')) + 0.16 * diff(1.94, m.phase),
-      z: z + d('z') + 0.083 * diff(1.2, m.phase + 0.9),
-      pitch: m.pitch + d('pitch') + 2.7 * diff(1.5, m.phase),
-      yaw: m.yaw + d('yaw') + 3.1 * diff(1.35, m.phase),
-      roll: d('roll') + 1.9 * diff(1.9, m.phase + 0.7),
-      scale: narrow ? 1.50 : 1.69,
+      pos:point(value('x'),value('y'),value('z')), dir:point(dx/n,dy/n,dz/n),length:n,
+      yaw:Math.atan2(-dx,-dz)*turnDeg, pitch:-Math.atan2(dy,horizontal)*turnDeg,
+      bank:clamp(-(dx*accel('z')-dz*accel('x'))/(horizontal*horizontal)*12,-24,24)
+    };
+  }
+  function flyWatcher(m,idx,t,slot,yaw,pitch,roll){
+    const goal=enabled(m), facing=bearing(yaw), side=idx===1?-1:idx===2?1:-1;
+    const far=point(side*(23+idx*8),13+idx*2,112+idx*14);
+    const startDelay=.44+idx*.22;
+    let f=watcherFlights.get(m.kind);
+    const sample=(state,now)=>{
+      if(!state)return null;
+      const elapsed=now-state.start;
+      if(elapsed<0||elapsed>=state.duration)return null;
+      const u=clamp(elapsed/state.duration,0,1);
+      const rest=1-u, kick=state.kick??0;
+      const p=flightPose(state.points,easeFlight(u)+kick*u*rest**4);
+      const speed=p.length*(30*u*u*rest*rest+kick*rest**3*(1-5*u))/state.duration;
+      const pos=plus(slot,p.pos,1);
+      const head=ramp(clamp(u/.30,0,1)), tail=state.arrive?ramp(clamp((1-u)/.34,0,1)):1;
+      const initial=state.entryInterrupted?(state.oldYaw??p.yaw):p.yaw;
+      const course=initial+signedAngle(initial,p.yaw)*head;
+      const settleYaw=state.interrupted?ramp(clamp((u-.77)/.23,0,1)):0;
+      return {...pos,dir:p.dir,speed,yaw:course+signedAngle(course,yaw)*settleYaw,
+        pitch:mix(state.oldPitch??p.pitch,mix(pitch,clamp(p.pitch,-13,13),tail),head),
+        roll:mix(state.oldRoll??roll,mix(roll,p.bank,tail),head),visible:true};
+    };
+    if(!f||f.arrive!==goal){
+      const current=sample(f,t);
+      const atSlot=!!(f?.arrive&&t>=f.start+f.duration);
+      const origin=current?point(current.x-slot.x,current.y-slot.y,current.z-slot.z):atSlot?point(0,0,0):far;
+      const end=goal?point(0,0,0):far;
+      const length=dist(origin,end);
+      const begin=current?.dir??(atSlot?facing:direction(origin,point(side*(5+idx*3),3,56)));
+      const handle1=plus(origin,begin,goal?clamp(length*.36,14,48):18);
+      const handle2=goal?plus(end,facing,-clamp(length*.29,19,43)):
+        point(side*(74+idx*3), Math.max(3,origin.y+2), origin.z-(idx===1?20:idx===2?31:25));
+      // In an interrupted exit the new approach first finishes turning outboard.
+      if(current&&goal){
+        const lane=current.dir.x<-.12?-1:current.dir.x>.12?1:side;
+        handle2.x+=lane*clamp(length*.42,18,41);
+        handle2.z+=12;
+        const mid=point(handle2.x,Math.max(4,origin.y*.58),handle2.z);
+        f={arrive:true,start:t,duration:Math.max(7.5,7.8+length*.013)+idx*.18,
+          points:[origin,plus(origin,begin,Math.max(9,length*.32)),mid,end],
+          oldYaw:current.yaw,oldPitch:current.pitch,oldRoll:current.roll,interrupted:true,entryInterrupted:true};
+      }else{
+        f={arrive:goal,start:!f?startDelay:t,duration:(goal?5.3:5.7)+idx*.32,
+          points:[origin,handle1,handle2,end],entryInterrupted:!!current,oldYaw:current?.yaw??(atSlot?yaw:null),
+          oldPitch:current?.pitch??(atSlot?pitch:null),oldRoll:current?.roll??(atSlot?roll:null)};
+      }
+      if(!goal&&!current&&!atSlot)f.start=-100;
+      if(current)f.kick=clamp(current.speed*f.duration/(3*Math.max(.1,dist(f.points[0],f.points[1]))),0,1.3);
+      watcherFlights.set(m.kind,f);
+    }
+    const p=sample(f,t);
+    if(p){const {dir,speed,...pose}=p;return pose;}
+    return {...slot,pitch,yaw,roll,visible:goal&&t>=f.start+f.duration};
+  }
+  function resetFlight(){
+    labClock=0;transitions.clear();watcherFlights.clear();
+    LAB_MODELS.forEach((m,i)=>{
+      const watch=watching(m);
+      transitions.set(m.kind,{from:0,to:enabled(m)?1:0,start:.30+(i%4)*.105+(watch?.27:0),duration:watch?2.12+i*.07:1.04+(i%4)*.17,side:i%2?1:-1});
+    });
+  }
+  function recheck(m,t){
+    const v=transitions.get(m.kind),goal=enabled(m)?1:0;
+    if(v.to===goal)return v;
+    const at=progress(v,t),watch=watching(m);
+    const next={from:at,to:goal,start:t,duration:Math.max(.24,(watch?2.3:1.2+(m.slot%4)*.16)*Math.abs(goal-at)),side:v.side};
+    transitions.set(m.kind,next);
+    return next;
+  }
+  function labTransform(m,asp,t=null){
+    const local=state.individual[m.kind], d=k=>state.common[k]+local[k];
+    const watch=watching(m), old=m.kind.startsWith('enemy_');
+    const idx=Number(m.kind.at(-1))-1;
+    const compact=clamp(asp/1.26,.43,1);
+    const spacing=watch?8.8:old?5.8:4.7;
+    const baseX=(idx-(watch?1:1.5))*spacing*compact+(old?.62*compact:0);
+    const baseZ=watch?34:old?24:17.2;
+    const baseY=watch?8.2:old?3.15:4.62;
+    if(watch){
+      const slot=point(baseX+d('x'),baseY+d('y'),baseZ+d('z'));
+      const pitch=clamp(-5+(state.common.pitch+45)*.26+local.pitch*.63,-20,16);
+      const yaw=Math.atan2(slot.x,slot.z)*turnDeg+state.common.yaw+6+local.yaw, roll=d('roll');
+      const pose=t===null?{...slot,pitch,yaw,roll,visible:true}:flyWatcher(m,idx,t,slot,yaw,pitch,roll);
+      if(t!==null&&state.wobble&&pose.visible){
+        pose.y+=.10*Math.sin(t*(1.55+idx*.21)+m.phase);
+        pose.roll+=1.35*Math.sin(t*(1.81+idx*.18)+m.phase);
+      }
+      // Reduce the apparent silhouette only at the distant end, so the preview never pops.
+      const distanceWeight=ramp(clamp((pose.z-slot.z-61)/(51+idx*14),0,1));
+      return {...pose,scale:1.66*clamp(compact+.18,.78,1)*mix(1,.035,distanceWeight),ground:false,flight:1,airLift:0,spin:1};
+    }
+    const v=t===null?null:recheck(m,t);
+    const p=v?progress(v,t):1;
+    const u=v?phaseProgress(v,t):1;
+    const moving=v&&u>0&&u<1?Math.abs(v.to-v.from)*Math.sin(Math.PI*u):0;
+    const wiggle=(f,b=0)=>t!==null&&state.wobble?Math.sin(t*f+m.phase+b):0;
+    const bob=(.10+(idx%3)*.035)*wiggle(1.7+idx*.31);
+    const bank=wiggle(1.85+idx*.22,.8);
+    const x=baseX+d('x')+p*.18*wiggle(1.1+idx*.15)+moving*(v?.side??0)*.36;
+    return {
+      x,
+      y:Math.max(0,(baseY+d('y')+bob)*p+moving*.12*bank),
+      z:baseZ+d('z')+p*.16*wiggle(1.53,1.3),
+      pitch:p*(m.pitch+d('pitch')+2.3*bank)+moving*(idx%2?8:-5),
+      yaw:m.yaw+d('yaw')+p*2.6*wiggle(1.3,.5),
+      roll:p*(d('roll')+2.8*bank)+moving*(idx%2?8:-6),
+      scale:(old?1.26:1.24)*clamp(compact+.18,.78,1),
+      visible:true,
+      ground:true,
+      flight:p,
+      airLift:baseY+d('y')+bob,
+      spin:clamp(p*3.35+moving*.6,0,1),
     };
   }
 
@@ -5155,7 +5354,7 @@ function mountLab($, { aspect, detail, exit, reduced }) {
   copy.addEventListener('click', () => {
     const asp = aspect();
     const each = Object.fromEntries(LAB_MODELS.map(m => {
-      const p = labTransform(m, asp, 0);
+      const {visible,ground,spin,flight,airLift,...p} = labTransform(m, asp);
       return [m.kind, { name: m.name, offset: { ...state.individual[m.kind] }, pose: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, round(v)])) }];
     }));
     const val = JSON.stringify({ format: 'gravel-run-display-models-v2', viewportAspect: round(asp), modelDetail: detail(), wobble: state.wobble, allOffset: { ...state.common }, models: each }, null, 2);
@@ -5167,8 +5366,14 @@ function mountLab($, { aspect, detail, exit, reduced }) {
   close.addEventListener('click', exit);
 
   return {
-    placements: (asp, t) => labView().map(m => [m, labTransform(m, asp, t)]),
-    toggle(on) { ui.hidden = !on; if (on) { reflect(); clearExport(); selected.focus?.(); } }
+    placements(asp,t) {
+      labClock=t;
+      return LAB_MODELS.map(m=>[m,labTransform(m,asp,labClock)]).filter(([,p])=>p.visible);
+    },
+    toggle(on) {
+      ui.hidden = !on;
+      if(on){resetFlight();$('#lab-adjust').open=false;reflect();clearExport();close.focus?.({preventScroll:true});}
+    }
   };
 }
 
@@ -5710,6 +5915,7 @@ let turn = 0, velocity = 14.9, look = LOOKS.sunset, q = QUALITY.balanced, ptr = 
 const PARK_S = 18;
 let labTime = 0, parkedFrom = null;
 const lab = mountLab($, { aspect: () => width / height, detail: () => detail.value, exit: leaveLab, reduced });
+const labSurface=(s,x)=>landscape.groundHeight(s,x);
 const labPoint = new T.Vector3(), eye = new T.Vector3(), target = new T.Vector3(), forward = new T.Vector3(), upAxis = new T.Vector3(0, 1, 0);
 
 const screenPos = ev => {
@@ -6368,6 +6574,7 @@ function showResults() {
 
 function enterLab() {
   if (!renderer || closedGPU || mode !== 'menu') return;
+  $('#roster-start-warning').hidden=true;
   parkedFrom = { s, turn, preview };
   s = PARK_S; labTime = 0; last = 0;
   mode = 'test';
@@ -6394,6 +6601,14 @@ function leaveLab() {
 function begin() {
   frStopHold();
   if (!renderer || closedGPU) return;
+  if (!frRoster.length) {
+    const warning=$('#roster-start-warning');
+    warning.textContent='В разделе «Враги» включи хотя бы одну модель для заезда.';
+    warning.hidden=false;
+    $('#test-models').focus?.();
+    return;
+  }
+  $('#roster-start-warning').hidden=true;
   sound.enabled(soundSwitch.checked);
   sound.open();
   sound.resetFire();
@@ -6761,6 +6976,11 @@ function updateWorld(dt,recording=null) {
   cameraForward.set(Math.sin(turn)*az+Math.cos(turn)*ax,view.aim[1]+Math.sin(time*1.41)*.005*damp,Math.cos(turn)*az-Math.sin(turn)*ax).normalize();
   target.copy(eye).addScaledVector(cameraForward,18);
   camera.up.copy(upAxis);
+  if(testing){
+    eye.y+=3.4;
+    cameraForward.y=-.285;
+    target.copy(eye).addScaledVector(cameraForward.normalize(),18);
+  }
   camera.position.copy(eye);
   camera.lookAt(target);
   camera.rotateZ(-m.roll*damp*view.roll);
@@ -6798,9 +7018,9 @@ function updateWorld(dt,recording=null) {
     const models = lab.placements(camera.aspect, labTime);
     exhibits.preview(new Set(models.map(([item])=>item.kind)));
     models.forEach(([mm, p]) => {
-      labPoint.set(-p.x, p.y, p.z);
+      labPoint.set(-p.x, p.ground?0:p.y, p.z);
       truck.localToWorld(labPoint);
-      exhibits.pose(mm.kind, labPoint, turn + PI, p, dt);
+      exhibits.pose(mm.kind, labPoint, turn + PI, p, dt, labSurface, truck.position.y);
     });
     return;
   }
@@ -7025,15 +7245,19 @@ function frScenicPositions(seed=1707){
 }
 function mountScenicOptions(){
   const fancy=$('#fr-scenic-cinema'), rate=$('#fr-scenic-rate');
-  const storage='field-race-scenic-options-v1';
-  let data;
-  try{data=JSON.parse(localStorage.getItem(storage));}catch{}
-  fancy.checked=data?.extended===true;
-  let selected=frScenicRate(data?.rate);
+  const storage='field-race-scenic-options-v2';
+  let data,legacy;
+  try{
+    data=JSON.parse(localStorage.getItem(storage));
+    if(!data)legacy=JSON.parse(localStorage.getItem('field-race-scenic-options-v1'));
+  }catch{}
+  fancy.checked=typeof data?.extended==='boolean'?data.extended:true;
+  let selected=frScenicRate(data?.rate??legacy?.rate);
   rate.value=String(selected);
   function save(){
     try{localStorage.setItem(storage,JSON.stringify({extended:fancy.checked,rate:selected}));}catch{}
   }
+  if(!data)save();
   fancy.addEventListener('change',save);
   rate.addEventListener('change',()=>{selected=frScenicRate(rate.value,selected);rate.value=String(selected);save();});
   return {read:()=>({extended:fancy.checked,rate:frScenicRate(rate.value,selected)})};

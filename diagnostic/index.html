@@ -24,6 +24,7 @@ label{display:inline-block;margin-top:8px;cursor:pointer}
 #stats{white-space:pre-line;font:12px/1.6 monospace;color:#c5ebff;margin-top:8px}
 #note{font-size:12px;color:#8fb0c4}
 </style>
+<link rel="stylesheet" href="../web-detector/theme.css?v=2">
 </head>
 <body>
 <canvas id="surface"></canvas>
@@ -32,7 +33,7 @@ label{display:inline-block;margin-top:8px;cursor:pointer}
 <div class="diagnostic-panel">
 <h1>2D-тест задержки · без Three.js</h1>
 <p><strong>Красные кресты</strong> — клики мыши, <strong>жёлтые</strong> — попадания лазера, <strong>голубой прицел</strong> — последнее положение мыши на Canvas. Для теста лазера включи камеру и откалибруй её в Laser Lab.</p>
-<div><button id="clear" type="button">Очистить следы</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><a id="back" href="../web-detector/">Вернуться в Laser Lab</a></div>
+<div><button id="clear" type="button">Очистить следы</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><a class="theme-link" id="back" href="../web-detector/">Вернуться в Laser Lab</a></div>
 <label><input id="showSystemCursor" type="checkbox" checked> Показывать системный курсор (сравнить с голубым)</label>
 <div id="stats">Сбор статистики…</div>
 <p id="note">Лазер → кадр измеряется с момента получения координат. Для Web Laser Lab отдельно показано время от публикации выстрела детектором до получения в игре. Экспозиция камеры, распознавание точки и вывод проектором остаются за пределами замера.</p>

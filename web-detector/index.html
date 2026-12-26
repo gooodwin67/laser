@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Laser Lab — Web Camera Control</title>
+<title>Смоленск — Лазерный тир</title>
 <link rel="stylesheet" href="../hit-marker.css?v=4">
 <style>
 :root{font:14px system-ui,Arial,sans-serif;color:#e8f2ff;color-scheme:dark}
@@ -85,6 +85,8 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 
 
 </style>
+<link rel="stylesheet" href="home.css?v=2">
+<link rel="stylesheet" href="theme.css?v=2">
 </head>
 <body>
 <video id="camera" autoplay playsinline muted></video><canvas id="overlay"></canvas><canvas id="mask"></canvas>
@@ -92,8 +94,33 @@ body.laser-calibration #mask,body.laser-calibration #overlay,body.laser-calibrat
 <button id="gamePause" type="button" hidden>Пауза</button>
 <div id="shotPreview" hidden aria-hidden="true"></div><div id="shotPreviewSecond" hidden aria-hidden="true"></div>
 <div id="toolbar"><button id="cameraButton">▶ Камера</button><button data-menu="settings">Настройки</button><button data-menu="calibration">Калибровка</button><button id="compareMask" type="button" title="Кадр анализа с подсветкой маски. Жёлтый — активные пиксели, голубой — кандидаты.">Кадр + маска</button><button id="viewButton">🎮 Игры</button><button id="fullscreen-toggle" type="button" hidden>На весь экран</button><span id="status">Камера выключена</span></div>
+<section id="homeScreen" aria-label="Главное меню">
+<header class="home-header">
+<img class="home-brand" src="ui/brand.png" alt="Смоленск — Лазерный тир">
+<img class="home-city" src="ui/city.png" alt="" aria-hidden="true">
+<div class="home-camera-tools"><div class="home-camera-controls"><div class="home-status" id="homeStatus" data-connected="false" role="status"><i class="home-led" aria-hidden="true"></i><span>Камера выключена</span></div><button id="homeCamera" data-running="false" type="button">Включить камеру</button></div><button id="homeFullscreen" type="button" title="На весь экран" aria-label="На весь экран"><img src="ui/fullscreen.png" alt=""></button></div>
+</header>
+<div class="home-cards">
+<button class="home-card" data-home-game="field-race" aria-label="Полевой рейс — играть"><img src="ui/card1.png" alt="Полевой рейс — играть"></button>
+<button class="home-card" data-home-game="workshop-07" aria-label="Цех № 7 — играть"><img src="ui/card2.png" alt="Цех № 7 — играть"></button>
+<button class="home-card" data-home-game="zombie" aria-label="Туманная улица — играть"><img src="ui/card3.png" alt="Туманная улица — играть"></button>
+<button class="home-card" data-home-game="cans" aria-label="Жестянки на весу — играть"><img src="ui/card4.png" alt="Жестянки на весу — играть"></button>
+</div>
+<nav class="home-actions" aria-label="Управление приложением">
+<button id="homeOthers" aria-label="Другие игры" aria-expanded="false"><img src="ui/games.png" alt="Другие игры"></button>
+<button id="homeCalibration" aria-label="Калибровка"><img src="ui/calibration.png" alt="Калибровка"></button>
+<button id="homeSettings" aria-label="Настройки"><img src="ui/settings.png" alt="Настройки"></button>
+<button id="homeDiagnostics" aria-label="Диагностика"><img src="ui/diagnostics.png" alt="Диагностика"></button>
+</nav>
+<div class="home-footer">
+<div class="home-info" id="homeCameraInfo"><img src="ui/camera.png" alt=""><span>— × — · — FPS</span></div>
+<button id="homeMask" aria-label="Кадр + маска"><img src="ui/mask.png" alt="Кадр + маска"></button>
+<button id="homeBlock" aria-label="Запретить нажатия" aria-pressed="false"><img src="ui/lock.png" alt=""><span>Разрешить нажатия</span></button>
+<img class="home-dev" src="ui/developer.png" alt="Разработчик lcfc.ru">
+</div>
+</section>
 <section id="gameChoice" hidden>
-<strong>Выбери игру</strong>
+<div class="chooser-heading"><strong>Другие игры</strong><button id="closeGameChoice" type="button" aria-label="Закрыть список игр">✕</button></div>
 <p>Выстрелы поступают с камеры, а сама игра открывается здесь же.</p>
 <div class="game-list game-list-main" aria-label="Основные игры"><h2>Основные игры</h2>
 <button data-game="field-race">Полевой рейс</button>
@@ -191,6 +218,7 @@ let gameLoadTimeout;
 const gameLoading=document.getElementById('gameLoading');
 const viewButton=document.getElementById('viewButton');
 const gameChoice=document.getElementById('gameChoice');
+document.getElementById('closeGameChoice').onclick=()=>{gameChoice.hidden=true;};
 const gameButtons=Array.from(gameChoice.querySelectorAll('button[data-game]'));
 const gameModes=new Set(gameButtons.map(button=>button.dataset.game));
 let gameMode=false;
@@ -203,9 +231,10 @@ setGamePaused(false);
 gameLoading.hidden=true;
 gameMode=false;
 document.body.classList.remove('game-mode');
-viewButton.textContent='🎮 Игры';
+viewButton.textContent='Главное меню';
 viewButton.classList.remove('active');
-gameChoice.hidden=!showChoices;
+document.body.classList.remove('home-workspace');
+gameChoice.hidden=true;
 }
 document.getElementById('cancelGameLoad').onclick=()=>stopGame(true);
 function launchGame(selectedMode){
@@ -218,7 +247,7 @@ calibrationStage=-1;
 clearHint();
 gameMode=true;
 document.body.classList.add('game-mode');
-viewButton.textContent='◀ Стена';
+viewButton.textContent='◀ Главное меню';
 viewButton.classList.add('active');
 const target=selectedMode==='zombie'
   ?new URL('../zombie/?input=laser',location.href).href
@@ -271,6 +300,7 @@ document.body.append(frame);
 }
 viewButton.onclick=()=>{
 if(gameMode){stopGame();return;}
+if(document.body.classList.contains('home-workspace')){returnHome();return;}
 gameChoice.hidden=!gameChoice.hidden;
 };
 gameButtons.forEach(button=>{
@@ -1129,21 +1159,24 @@ panelContent.innerHTML=
  '<button id="saveSettingsFile" type="button">Сохранить в файл</button>'+
  '<button id="resetLocalSettings" type="button">Сбросить локальные настройки</button></div>'+
  '<p>Сброс вернёт значения из файла и не изменит его. Новые правки попадают в файл только после сохранения.</p></fieldset>':'')+
+'<fieldset class="fire-settings"><legend>Оформление игры</legend>'+
 setting('Яркость игры, %','gameBrightness',5,100,1,'Затемнение игрового экрана. Можно менять на паузе.')+
 '<label>Вид маркера попадания<select data-hit-marker><option value="red-dot">Бело-красная точка</option><option value="red-ring">Ярко-красное кольцо</option><option value="default">Обычная отметка</option><option value="tiny-dot">Маленькая цветная точка</option><option value="none">Без маркера</option></select></label>'+
 '<label data-hit-marker-color-row hidden>Цвет маленькой точки<span class="marker-color-controls"><input type="color" data-hit-marker-color value="#64e6ff"><i aria-hidden="true"></i></span></label>'+
 '<label><input type="checkbox" data-hit-marker-visible checked> Показывать прицел<small>Для игры про зомби действует её собственная настройка «Точка выстрела».</small></label>'+
+'</fieldset><fieldset class="fire-settings"><legend>Камера и захват</legend>'+
 selectSetting('Режим обнаружения','mode',[{name:'Красный лазер',value:'red'},{name:'Яркая точка',value:'bright'}],'Цветовой режим детектора. Яркий режим удобен на затемнённом изображении.')+
 selectSetting('Захват: ширина','width',[{name:'640',value:640},{name:'1280',value:1280},{name:'1920',value:1920}],'Это разрешение самой камеры, не анализа. Для изменения перезапусти камеру.')+
 selectSetting('Захват: высота','height',[{name:'480',value:480},{name:'720',value:720},{name:'1080',value:1080}],'Камера выберет ближайший доступный режим.')+
 selectSetting('Желаемый FPS','frameRate',[{name:'30',value:30},{name:'60',value:60},{name:'120',value:120}],'Фактический FPS зависит от оборудования.')+
 selectSetting('Ширина анализа','analysisWidth',[{name:'320',value:320},{name:'640',value:640},{name:'960',value:960}],'Больше деталей, но медленнее анализ.')+
+'</fieldset><fieldset class="fire-settings"><legend>Распознавание точки</legend>'+
 setting('Яркость','brightness',0,255,1,'Минимальная яркость красного канала в пикселе.')+
 setting('Преобладание красного','redExcess',0,160,1,'Насколько красный должен быть ярче других цветов.')+
 setting('Рост красного между кадрами','redChange',0,120,1,'В красном режиме учитывается рост яркости красного канала или его преобладания над другими цветами.')+
 setting('Минимум пикселей','spotPixels',1,40,1,'Фильтр одиночных шумовых пикселей. 1 — максимально чувствительно.')+
 setting('Максимум пикселей','maxSpotPixels',10,800,1,'Не считать большие изменения освещения лазером.')+
-'<fieldset class="fire-settings"><legend>Стрельба лазером</legend>'+
+'</fieldset><fieldset class="fire-settings"><legend>Стрельба лазером</legend>'+ 
 selectSetting('Тип лазера','fireMode',[{name:'Короткие импульсы',value:'pulse'},{name:'Очередь при удержании',value:'burst'}],'Выбери режим по тому, как работает курок.')+
 '<label><input type="checkbox" data-key="twoSpots" '+(config.twoSpots?'checked':'')+'> Два лазера одновременно<small>Обе световые точки должны быть различимы на кадре. Интервал считается отдельно для каждой точки.</small></label>'+
 '<div data-fire-settings="pulse">'+
@@ -1152,7 +1185,7 @@ setting('Интервал выстрелов, мс','debounce',0,1000,10,'Мин
 '</div><div data-fire-settings="burst">'+
 setting('Интервал очереди, мс','burstInterval',50,500,10,'Первый выстрел сразу. Пока точка видна, каждый следующий выстрел использует её текущие координаты. Два кадра без точки завершают очередь.')+
 '</div></fieldset>'+
-'<h3>Аппаратные параметры</h3><p id="cameraCapabilities">Включи камеру, чтобы посмотреть доступные параметры.</p><div id="deviceControls"></div><button id="restartCamera">Применить режим камеры</button>';
+'<fieldset class="fire-settings"><legend>Аппаратные параметры</legend><p id="cameraCapabilities">Включи камеру, чтобы посмотреть доступные параметры.</p><div id="deviceControls"></div><button id="restartCamera">Применить режим камеры</button></fieldset>';
 document.getElementById('restartCamera').onclick=startCamera;
 bindPortableSettings();
 bindHitMarker(panelContent.querySelector('select[data-hit-marker]'));
@@ -1365,6 +1398,54 @@ function connectNativeMenu() {
   socket.addEventListener('close', () => setTimeout(connectNativeMenu, 2500));
 }
 connectNativeMenu();
+const homeScreen=document.getElementById('homeScreen');
+const homeStatus=document.getElementById('homeStatus');
+const homeCamera=document.getElementById('homeCamera');
+const homeCameraInfo=document.getElementById('homeCameraInfo');
+const homeBlock=document.getElementById('homeBlock');
+const homeOthers=document.getElementById('homeOthers');
+const homeFullscreen=document.getElementById('homeFullscreen');
+viewButton.textContent='Главное меню';
+function returnHome(){
+ if(gameMode){stopGame();return;}
+ // Leaving the configuration view keeps camera and stored settings intact.
+ panel.hidden=true;activePanel='';calibrationStage=-1;zeroingStage=0;clearHint();
+ document.querySelectorAll('[data-menu]').forEach(button=>button.classList.remove('active'));
+ gameChoice.hidden=true;document.body.classList.remove('home-workspace');
+}
+function showWorkspace(name){
+ gameChoice.hidden=true;document.body.classList.add('home-workspace');
+ if(name)openPanel(name);
+}
+homeScreen.querySelectorAll('[data-home-game]').forEach(button=>button.onclick=()=>launchGame(button.dataset.homeGame));
+homeOthers.onclick=()=>{gameChoice.hidden=!gameChoice.hidden;};
+new MutationObserver(()=>homeOthers.setAttribute('aria-expanded',String(!gameChoice.hidden))).observe(gameChoice,{attributes:true,attributeFilter:['hidden']});
+document.getElementById('homeCalibration').onclick=()=>showWorkspace('calibration');
+document.getElementById('homeSettings').onclick=()=>showWorkspace('settings');
+document.getElementById('homeDiagnostics').onclick=()=>launchGame('diagnostic');
+document.getElementById('homeMask').onclick=()=>{showWorkspace();if(!compareMask)compareMaskButton.click();};
+homeBlock.onclick=()=>blockButton.click();
+homeCamera.onclick=()=>document.getElementById('cameraButton').click();
+homeFullscreen.onclick=()=>document.getElementById('fullscreen-toggle').click();
+function syncHome(){
+ const status=statusElement.textContent;
+ const live=running&&cameraTrack?.readyState==='live';
+ homeStatus.dataset.connected=String(live);
+ homeStatus.querySelector('span').textContent=live?'Камера подключена':status==='Камера выключена'?status:'Камера недоступна';
+ homeStatus.setAttribute('title',status);
+ homeCamera.dataset.running=String(live);homeCamera.textContent=live?'Остановить камеру':'Включить камеру';
+ homeCamera.setAttribute('aria-label',homeCamera.textContent);
+ const settings=live?cameraTrack.getSettings():null;
+ homeCameraInfo.querySelector('span').textContent=settings?`${settings.width||video.videoWidth} × ${settings.height||video.videoHeight} · ${cameraFps>0?Math.round(cameraFps):settings.frameRate||'—'} FPS`:'— × — · — FPS';
+ homeBlock.classList.toggle('active',clicksBlocked);homeBlock.setAttribute('aria-pressed',String(clicksBlocked));
+ homeBlock.setAttribute('aria-label',clicksBlocked?'Разрешить нажатия':'Запретить нажатия');
+ const fs=document.getElementById('fullscreen-toggle');homeFullscreen.hidden=fs.hidden;
+ homeFullscreen.title=fs.textContent;homeFullscreen.setAttribute('aria-label',fs.textContent);
+}
+new MutationObserver(syncHome).observe(statusElement,{childList:true,subtree:true});
+new MutationObserver(syncHome).observe(blockButton,{attributes:true,childList:true});
+new MutationObserver(syncHome).observe(document.getElementById('fullscreen-toggle'),{attributes:true,childList:true});
+setInterval(syncHome,700);syncHome();
 setInterval(announceDetector,1000);
 if (localLaunch){
  startCamera();

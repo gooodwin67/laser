@@ -109,7 +109,24 @@ kbd{font:800 .85em system-ui;color:var(--a);border:1px solid var(--line);border-
  #challenge-open{margin-top:7px;width:100%;border-color:#b9d49c;background:#314333}
  .challenge-setting{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;font-size:clamp(11px,1cqw,17px)}
  .challenge-setting output{font-weight:850;color:var(--a);font-variant-numeric:tabular-nums}
- #challenge-radius{width:100%;accent-color:var(--a);margin:7px 0 5px}
+   #challenge-radius{display:block;width:100%;min-width:0;accent-color:var(--a);margin:5px 0 4px;cursor:pointer}
+  #custom-screen,#challenge-screen{width:min(48%,545px);overflow-x:hidden;overflow-y:auto;max-height:calc(100% - 75px);padding:clamp(10px,1.4cqw,24px)}
+  #custom-screen h2,#challenge-screen h2{font-size:clamp(20px,2.1cqw,34px);line-height:1.13;letter-spacing:-.025em;white-space:normal;overflow-wrap:anywhere;margin:.32em 0 .4em}
+  #custom-screen p,#challenge-screen p{font-size:clamp(10px,.87cqw,15px);margin:0 0 .6em}
+  #custom-screen .custom-grid,#challenge-screen .custom-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:6px 0 9px}
+  #custom-screen .custom-grid button,#challenge-screen .custom-grid button{min-width:0;padding:clamp(4px,.55cqw,8px) 2px}
+  #custom-screen .distance-grid,#challenge-screen .distance-grid{gap:5px;margin-bottom:8px}
+  #custom-screen .distance-grid button,#challenge-screen .distance-grid button{overflow-wrap:anywhere;white-space:normal}
+  #custom-screen .challenge-setting,#challenge-screen .challenge-setting{grid-template-columns:minmax(0,1fr) auto;gap:6px;line-height:1.2}
+  #custom-screen .challenge-preview,#challenge-screen .challenge-preview{gap:8px;margin:2px 0 7px;line-height:1.25}
+  #custom-screen .challenge-disc,#challenge-screen .challenge-disc{width:34px;height:34px}
+  #custom-screen .start-actions,#challenge-screen .start-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #custom-screen .start-actions button,#challenge-screen .start-actions button{min-width:0;overflow-wrap:anywhere}
+  @container(max-width:900px){#custom-screen,#challenge-screen{width:min(60%,465px);bottom:20px;max-height:calc(100% - 58px)}}
+  @container(max-width:620px){#custom-screen,#challenge-screen{width:min(78%,390px);bottom:12px;max-height:calc(100% - 44px);padding:8px}
+   #custom-screen h2,#challenge-screen h2{font-size:18px;margin:.2em 0}
+   #custom-screen .challenge-preview,#challenge-screen .challenge-preview{font-size:9px}
+   #custom-screen .challenge-disc,#challenge-screen .challenge-disc{width:25px;height:25px}}
  .challenge-preview{display:flex;align-items:center;gap:12px;margin:4px 0 12px;color:var(--mute);font-size:clamp(10px,.87cqw,15px)}
  .challenge-disc{width:46px;height:46px;flex:none;border-radius:50%;border:1px solid #b8c5a5;background:repeating-radial-gradient(circle,#485849 0 9px,#82977a 9px 10px);display:grid;place-items:center}
  .challenge-disc i{display:block;width:var(--zone,21%);aspect-ratio:1;border-radius:50%;background:#cfe8b7b0;border:1px solid #e6f4ce}
@@ -2073,6 +2090,27 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,onSound=null}={}){
  camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
  const look=createHangarLook(T,renderer,textures);
  const {plates,edge,freshEdge,shadow}=look;
+  // White hall: shared floor decal combining base contact and diffuse cast shadow.
+  // Local floor coordinates; texture fades to zero at all edges.
+  const whiteShadowTex=hangarTex(T,'White Hall contact and cast',128,(x,y,size,data,i)=>{
+   const u=(x+.5)/size,v=(y+.5)/size;
+   const dx=(u-.34)*5.0,dz=(v-.32)*4.5;
+   const contact=.72*hangarGaussian(dx,dz,.85,.66);
+   const base=.23*hangarGaussian(dx,dz,1.20,.95);
+   const stem=.21*hangarGaussian(dx-.48,dz-.66,.49,.95);
+   const disc=.40*hangarGaussian(dx-.92,dz-1.24,1.15,.84);
+   const fade=hangarSmooth(0,.08,u)*hangarSmooth(0,.08,1-u)*hangarSmooth(0,.08,v)*hangarSmooth(0,.08,1-v);
+   data[i]=20;data[i+1]=18;data[i+2]=15;data[i+3]=hangarByte(Math.min(.85,contact+base+stem+disc)*fade*255);
+  },true);
+  const whiteShadow=new T.MeshBasicMaterial({map:whiteShadowTex,transparent:true,opacity:.93,depthWrite:false,
+   fog:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2});
+  function updateWhiteFoot(foot){
+   const w=5.0,d=4.5;
+   foot.material=whiteShadow;foot.scale.set(w,d,1);
+   foot.position.set((.5-.34)*w,.014,(.32-.5)*d);
+   // Strong ground contact is retained even after the plate falls.
+   foot.visible=true;
+  }
  scene.add(...look.lights);scene.fog=new T.Fog('#82918a',23*TARGET_DEPTH_SCALE,72*TARGET_DEPTH_SCALE);
  const box=new T.BoxGeometry(1,1,1),axleGeo=new T.CylinderGeometry(1,1,1,11),
   plane=new T.PlaneGeometry(1,1);
@@ -3251,7 +3289,7 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,onSound=null}={}){
    item.altColR.scale.y=stemH;item.altColR.position.y=stemH*.5;
    item.altClamp.position.y=Math.max(.24,stemH-.34);item.altClamp.rotation.y=0;
    item.altHead.position.set(0,stemH,.05);item.altHead.rotation.set(0,0,0);
-   look.updateFoot(item.altFoot,0,fallAng,item.remaining/FRACTURE_COUNT);
+   updateWhiteFoot(item.altFoot);
    item.altLed.material=leds[isActive?0:1];
    item.board.material[0]=plates[isActive?0:1];
    item.frameX=spot.x;item.depth=spot.z;item.frozen={x:spot.x,z:spot.z,h:spot.h,yaw:0,roll:0,hang:false};
@@ -3273,7 +3311,7 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,onSound=null}={}){
   item.alt.position.set(pose.x,0,-pose.z);
   const hang=Boolean(pose.hang);
   item.altBaseGroup.visible=!hang;
-  item.altFoot.visible=!hang;
+  item.altFoot.visible=!hang;item.altFoot.material=shadow;
   item.altStakes.visible=!hang;
   item.altTrolley.visible=hang;
   item.altHangerL.visible=hang;
@@ -4100,7 +4138,13 @@ function paint(now){
  if(lastPaint===key&&(gfx||g.state!=='playing')&&!effects.length&&!impacts.hasMovement())return;
  lastPaint=key;ctx.setTransform(board.width/WORLD.width,0,0,board.height/WORLD.height,0,0);
  ctx.clearRect(0,0,WORLD.width,WORLD.height);
-  if(fallback)for(const p of fallback)if(!p.suspended&&(!challengeMode||p.visible))shadow(p.x+12,p.ground+3,p.rx*1.36,p.rx*.35,.46);
+   if(fallback)for(const p of fallback)if(!p.suspended&&(!challengeMode||p.visible)){
+    if(customMode){
+     shadow(p.x+p.rx*.76,p.ground-p.rx*.23,p.rx*1.32,p.rx*.32,.40);
+     shadow(p.x+p.rx*.25,p.ground,p.rx*1.22,p.rx*.31,.53);
+     shadow(p.x,p.ground,p.rx*.77,p.rx*.15,.68);
+    }else shadow(p.x+12,p.ground+3,p.rx*1.36,p.rx*.35,.46);
+   }
   const fallbackDraw=(p,i)=>{
    if(challengeMode&&!p.visible)return;
   const f=effects.findLast(f=>f.ok&&f.index===i&&now-f.at<310);

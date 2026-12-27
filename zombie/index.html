@@ -65,7 +65,7 @@
       position: fixed; inset: 0; z-index: 1; opacity: 0; pointer-events: none;
       background: radial-gradient(ellipse at center, #1b080844, #190606d9);
     }
-    #hud, #health, #ammo, #laser-walk, #laser-pause, #start { z-index: 2; }
+    #hud, #health, #ammo, #laser-movement, #laser-pause, #start { z-index: 2; }
     #health {
       position: fixed; top: clamp(84px, calc(57px + 3vw), 101px); left: 14px; padding: 7px 14px;
       background: #171616ed; color: #fff2ed; border: 1px solid #f79887;
@@ -73,15 +73,16 @@
     }
     #health-hearts { margin-right: 7px; color: #ff7474; font-size: 26px; letter-spacing: 4px; }
     #health-hearts .lost { color: #777071; }
-    #laser-walk, #laser-pause {
-      position: fixed; background: #1b2224eb; color: #fff; border: 2px solid #eee3cd;
+    #laser-walk, #laser-auto, #laser-pause { background: #1b2224eb; color: #fff; border: 2px solid #eee3cd;
       border-radius: 5px; font-weight: 650; touch-action: manipulation;
     }
-    #laser-walk { bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right));
-      min-width: min(36vw, 230px); min-height: 64px; font-size: clamp(18px, 2vw, 28px); }
-    #laser-walk[aria-pressed="true"] { background: #e9c487; color: #211d17; }
-    #laser-pause { top: 14px; right: 14px; }
-    @media (max-width: 540px) { body.laser #ammo { width: 48vw; } }
+    #laser-movement {position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:max(16px,env(safe-area-inset-right));display:flex;gap:8px;align-items:stretch;}
+    #laser-walk {min-width:clamp(120px,20vw,230px);min-height:64px;font-size:clamp(18px,2vw,28px);}
+    #laser-auto {min-width:clamp(78px,9vw,140px);min-height:64px;font-size:clamp(18px,2vw,28px);}
+    #laser-walk[aria-pressed="true"],#laser-auto[aria-pressed="true"] {background:#e9c487;color:#211d17;}
+    #laser-pause {position:fixed;top:14px;right:14px;}
+    @media (max-width:540px) {body.laser #ammo {width:40vw;max-width:190px;}#laser-movement{gap:5px;}#laser-walk{min-width:0;width:29vw;font-size:14px;padding:4px;}#laser-auto{min-width:0;width:17vw;font-size:14px;padding:4px;}}
+
     #ammo {
       --ink: #f1cb85;
       position: fixed;
@@ -126,7 +127,10 @@
     <div class="round-readouts" hidden><strong id="timer" aria-label="Время">1:00</strong><span>Убито <strong id="kill-count">0</strong></span></div>
     <span id="street-name"></span><span id="esc-hint"> · Esc — настройки</span>
   </div>
-  <button id="laser-walk" type="button" aria-pressed="false" hidden>Идти прямо</button>
+  <div id="laser-movement" role="group" aria-label="Движение">
+    <button id="laser-walk" type="button" aria-pressed="false" hidden>Идти прямо</button>
+    <button id="laser-auto" type="button" aria-pressed="false" hidden>Авто</button>
+  </div>
   <button id="laser-pause" type="button" hidden>Меню</button>
   <aside id="ammo" aria-label="Боезапас" hidden>
     <div class="ammo-readout"><strong id="ammo-count"></strong><span id="ammo-total"></span><span id="ammo-label"></span></div>
@@ -226,7 +230,7 @@
         <a id="return-to-games" href="../game/">К играм</a>
       </div>
       <p class="menu-help" id="mouse-help">Взгляд вниз — вперёд, высоко вверх — назад. Shift — бег, ЛКМ — огонь, Esc — меню.</p>
-      <p class="menu-help" id="laser-help" hidden>Выстрел в «Идти прямо» запускает ходьбу. Следующий выстрел по улице останавливает её.</p>
+      <p class="menu-help" id="laser-help" hidden>«Идти прямо» — обычная ходьба до следующего попадания по улице. «Авто» — непрерывная ходьба; повторное нажатие выключает её.</p>
       <p id="error" hidden>Не удалось захватить курсор. Попробуйте ещё раз.</p>
     </section>
     <section id="results" aria-labelledby="results-title" hidden>
@@ -240,7 +244,7 @@
     {"imports":{"three":"../vendor/three-r180/three.module.js","three/addons/":"../vendor/three-r180/addons/"}}
   </script>
   <script type="module" src="../fullscreen.js?local=1"></script>
-  <script type="module" src="./src/main.js?settings=7"></script>
+  <script type="module" src="./src/main.js?settings=8"></script>
   <script type="module" src="./detector.js?local=1"></script>
 </body>
 </html>

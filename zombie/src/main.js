@@ -676,12 +676,14 @@ let walkingDistance = 0;
 let moveDirection = 0;
 let active = false;
 const walkButton = document.querySelector('#laser-walk');
+const autoWalkButton = document.querySelector('#laser-auto');
 const pauseButton = document.querySelector('#laser-pause');
 const laserRadio = document.querySelector('input[value="laser"]');
 if (window.parent !== window || new URLSearchParams(location.search).get('input') === 'laser') {
   laserRadio.checked = true;
 }
 let laserWalking = false;
+let laserAutoWalking = false;
 let laserPressHandled = false;
 const heldShiftKeys = new Set();
 const streetSelect = document.querySelector('#street');
@@ -847,7 +849,15 @@ streetSelect.addEventListener('change', () => {
   refreshDetails();
 });
 
+function setLaserAutoWalking(value) {
+  laserAutoWalking = Boolean(value);
+  autoWalkButton.setAttribute('aria-pressed', String(laserAutoWalking));
+  autoWalkButton.textContent = laserAutoWalking ? 'Авто ✓' : 'Авто';
+  if (laserAutoWalking) setLaserWalking(false);
+}
+
 function setLaserWalking(value) {
+  if (value) setLaserAutoWalking(false);
   laserWalking = value;
   walkButton.setAttribute('aria-pressed', String(value));
   walkButton.textContent = value ? 'Остановиться' : 'Идти прямо';
@@ -861,6 +871,7 @@ function updateInputMode() {
   document.body.classList.toggle('laser', laser);
   error.hidden = true;
   setLaserWalking(false);
+  setLaserAutoWalking(false);
   aimX = aimY = yaw = pitch = 0;
 }
 document.querySelector('#input-mode').addEventListener('change', updateInputMode);
@@ -884,6 +895,7 @@ onHostGamePause(paused => {
   hostPaused = paused;
   heldShiftKeys.clear();
   setLaserWalking(false);
+  setLaserAutoWalking(false);
   weapon.pause();
   shotMarkerAnimation?.cancel();
 });
@@ -943,7 +955,8 @@ renderer.domElement.addEventListener('click', event => {
   if (!laserPressHandled) fireLaser(event.clientX, event.clientY);
   laserPressHandled = false;
 });
-walkButton.addEventListener('click', () => setLaserWalking(!laserWalking));
+walkButton.addEventListener('click', () => {if(active && laserRadio.checked && !hostPaused) setLaserWalking(!laserWalking);});
+autoWalkButton.addEventListener('click', () => {if(active && laserRadio.checked && !hostPaused) setLaserAutoWalking(!laserAutoWalking);});
 pauseButton.addEventListener('click', () => setRoundActive(false));
 
 // Optional input for a detector that passes normalized projection coordinates
@@ -1011,9 +1024,10 @@ function setRoundActive(value) {
   hud.hidden = !active;
   updateHealth();
   ammoHud.hidden = !active;
-  walkButton.hidden = pauseButton.hidden = !active || !laserRadio.checked;
+  walkButton.hidden = autoWalkButton.hidden = pauseButton.hidden = !active || !laserRadio.checked;
   laserPressHandled = false;
   setLaserWalking(false);
+  setLaserAutoWalking(false);
   moveDirection = 0;
   heldShiftKeys.clear();
   weapon.stop();
@@ -1048,7 +1062,7 @@ renderer.setAnimationLoop(now => {
   const reverseThreshold = moveDirection === -1 ? 0.68 : 0.85;
   moveDirection = 0;
   if (active && laserRadio.checked) {
-    moveDirection = laserWalking ? 1 : 0;
+    moveDirection = (laserWalking || laserAutoWalking) ? 1 : 0;
   } else if (active) {
     if (pitch < forwardThreshold) moveDirection = 1;
     if (aimY > reverseThreshold * aimEdgeY) moveDirection = -1;

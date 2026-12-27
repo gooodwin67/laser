@@ -102,6 +102,10 @@ kbd{font:800 .85em system-ui;color:var(--a);border:1px solid var(--line);border-
 .custom-grid button{padding:clamp(6px,.8cqw,11px) 4px;border-radius:7px;border:1px solid var(--line);background:#1b261f;color:var(--ink);font:800 clamp(12px,1.15cqw,18px) system-ui;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
 .custom-grid button:hover{background:#28382d;border-color:#9bb88c}
 .custom-grid button[aria-pressed="true"]{background:var(--a);color:#121a14;border-color:var(--a)}
+ .distance-label{display:block;color:var(--mute);font-size:clamp(10px,.92cqw,15px);font-weight:750;margin:4px 0 6px}
+ .distance-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 12px}
+ .distance-grid button{padding:clamp(6px,.65cqw,11px) 2px;font:700 clamp(10px,.88cqw,15px) system-ui;min-width:0;background:#1b261f;line-height:1.16}
+ .distance-grid button[aria-pressed=true]{background:var(--a);color:#152019;border-color:var(--a)}
  #challenge-open{margin-top:7px;width:100%;border-color:#b9d49c;background:#314333}
  .challenge-setting{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;font-size:clamp(11px,1cqw,17px)}
  .challenge-setting output{font-weight:850;color:var(--a);font-variant-numeric:tabular-nums}
@@ -192,6 +196,12 @@ THE SOFTWARE.
    <button type="button" data-count="9" aria-pressed="false">9</button>
    <button type="button" data-count="10" aria-pressed="false">10</button>
   </div>
+  <label class="distance-label" id="custom-distance-label">Расстояние до мишеней</label>
+  <div class="distance-grid" id="custom-distance" role="group" aria-labelledby="custom-distance-label">
+   <button type="button" data-distance="near" aria-pressed="true">Сейчас</button>
+   <button type="button" data-distance="middle" aria-pressed="false">Дальше</button>
+   <button type="button" data-distance="far" aria-pressed="false">Ещё дальше</button>
+  </div>
   <div class="start-actions">
    <button class="primary" id="custom-start" type="button">Запустить <span aria-hidden="true">→</span></button>
    <button class="custom-btn" id="custom-back" type="button">Назад</button>
@@ -214,6 +224,12 @@ THE SOFTWARE.
     <button type="button" data-count="9" aria-pressed="false">9</button>
     <button type="button" data-count="10" aria-pressed="false">10</button>
    </div>
+  <label class="distance-label" id="challenge-distance-label">Расстояние до мишеней</label>
+  <div class="distance-grid" id="challenge-distance" role="group" aria-labelledby="challenge-distance-label">
+   <button type="button" data-distance="near" aria-pressed="true">Сейчас</button>
+   <button type="button" data-distance="middle" aria-pressed="false">Дальше</button>
+   <button type="button" data-distance="far" aria-pressed="false">Ещё дальше</button>
+  </div>
    <label class="challenge-setting" for="challenge-radius">Зона полного разрушения <output id="challenge-radius-value">21%</output></label>
    <input id="challenge-radius" type="range" min="10" max="100" step="1" value="21">
    <div class="challenge-preview"><span class="challenge-disc" aria-hidden="true"><i></i></span><span>10% — маленький центр. 100% — любое попадание по диску разбивает его целиком.</span></div>
@@ -540,6 +556,13 @@ const SHOP_OUTLINES=Object.freeze({
 });
  let customMode=false,customCount=5,customOpen=false,savedMapBeforeCustom='hangar';
  let challengeMode=false,challengeOpen=false,challengeCount=3,challengeRadius=21;
+ const WHITE_DISTANCES=Object.freeze({near:1,middle:1.45,far:1.90});
+ let customDistance='near',challengeDistance='near';
+ function distanceFactor(isChallenge=challengeMode){return WHITE_DISTANCES[isChallenge?challengeDistance:customDistance]??1;}
+ // The entire setup moves down the existing room's perspective axis. Keeping lateral
+ // metres and target size unchanged makes the on-screen formation narrow with depth.
+ function customSpot(i){const p=CUSTOM_SPOTS[i];return {...p,z:p.z*distanceFactor(false)};}
+
  function challengePosition(i,g){
   let x=0;
   if(i>0){
@@ -547,7 +570,7 @@ const SHOP_OUTLINES=Object.freeze({
    const phase=(elapsed/8000)%2,progress=phase<=1?phase:2-phase;
    x=(i%2===1?-1:1)*6.0*(1-2*progress);
   }
-  return {x,z:14.2,h:1.55};
+  return {x,z:14.2*distanceFactor(true),h:1.55};
  }
  function createChallenge({count=3,radius=21,pickHit=null}={}){
   const number=Math.max(1,Math.min(10,Math.floor(count)||1)),threshold=Math.max(.10,Math.min(1,radius/100));
@@ -1030,7 +1053,8 @@ function shopSlots(g){
    return {x:960+p.x*focal/p.z,y:horizon-(p.h-1.73)*focal/p.z,rx,ry:rx,ground:horizon+1.73*focal/p.z,h:p.h,
     suspended:false,depth:p.z,outline:null,visible:!!g.active?.[i]};
   });
-  if(customMode)return CUSTOM_SPOTS.slice(0,customCount).map(p=>{
+  if(customMode)return CUSTOM_SPOTS.slice(0,customCount).map((_,i)=>{
+  const p=customSpot(i);
   const rx=BOARD_RADIUS*focal/p.z;
   return {x:960+p.x*focal/p.z,y:horizon-(p.h-1.73)*focal/p.z,rx,ry:rx,ground:horizon+1.73*focal/p.z,h:p.h,
    suspended:false,depth:p.z,outline:null,visible:true};
@@ -3212,7 +3236,7 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,onSound=null}={}){
    const t=g.total,i=item.index,show=challengeMode?(i===g.index&&(!!g.active[i]||g.rearming&&item.dead)):i<customCount;
    item.root.visible=false;item.alt.visible=show;
    if(!show){item.canHit=false;return;}
-   const spot=challengeMode?(item.dead?.frozen??challengePosition(i,g)):CUSTOM_SPOTS[i];
+   const spot=challengeMode?(item.dead?.frozen??challengePosition(i,g)):customSpot(i);
    const f=item.dead?outH((t-item.dead.time)/385):0;
    const isActive=!item.dead&&g.state!=='finished'&&(g.state==='ready'||!!g.active[i]);
    item.alt.position.set(spot.x,0,-spot.z);
@@ -4352,7 +4376,19 @@ function syncCustomButtons(){
  for(const b of document.querySelectorAll('#custom-counts button'))
   b.setAttribute('aria-pressed',String(Number(b.dataset.count)===customCount));
 }
-syncCustomButtons();
+function readDistance(key){const v=stored(key);return Object.hasOwn(WHITE_DISTANCES,v)?v:'near';}
+customDistance=readDistance('customDistance');challengeDistance=readDistance('challengeDistance');
+function syncDistanceButtons(){
+ for(const b of document.querySelectorAll('#custom-distance button'))b.setAttribute('aria-pressed',String(b.dataset.distance===customDistance));
+ for(const b of document.querySelectorAll('#challenge-distance button'))b.setAttribute('aria-pressed',String(b.dataset.distance===challengeDistance));
+}
+for(const b of document.querySelectorAll('#custom-distance button'))b.addEventListener('click',()=>{
+ if(!customOpen||core().state!=='ready')return;customDistance=b.dataset.distance;save('customDistance',customDistance);syncDistanceButtons();applyCustomPreview();
+});
+for(const b of document.querySelectorAll('#challenge-distance button'))b.addEventListener('click',()=>{
+ if(!challengeOpen||core().state!=='ready')return;challengeDistance=b.dataset.distance;save('challengeDistance',challengeDistance);syncDistanceButtons();previewChallenge();
+});
+syncDistanceButtons();syncCustomButtons();
 function applyCustomPreview(){
  customMode=true;
  shopMap='brick';
@@ -4379,7 +4415,7 @@ function applyCustomPreview(){
   savedMapBeforeCustom=shopMap;customOpen=false;challengeOpen=true;
   controls['start-screen'].hidden=true;controls['custom-screen'].hidden=true;$('#challenge-screen').hidden=false;
   $('#shop-board').hidden=true;$('#shop-board-toggle').setAttribute('aria-expanded','false');
-  syncChallengeSettings();previewChallenge();
+  syncChallengeSettings();syncDistanceButtons();previewChallenge();
  }
  challengeCount=Math.max(1,Math.min(10,parseInt(stored('challengeCount')??'3',10)||3));
  challengeRadius=Math.max(10,Math.min(100,parseInt(stored('challengeRadius')??'21',10)||21));
@@ -4410,7 +4446,7 @@ $('#custom-open').addEventListener('click',()=>{
  controls['custom-screen'].hidden=false;
  $('#shop-board').hidden=true;
  $('#shop-board-toggle').setAttribute('aria-expanded','false');
- syncCustomButtons();
+ syncCustomButtons();syncDistanceButtons();
  applyCustomPreview();
 });
 for(const b of document.querySelectorAll('#custom-counts button'))b.addEventListener('click',()=>{

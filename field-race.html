@@ -2908,7 +2908,7 @@ function loadFrRoster(){
  return [...FR_DEFAULT_TARGETS];
 }
 const FR_WATCH_MODELS=Object.freeze(['watch_1','watch_2','watch_3']);
-const FR_WATCH_ADVANCE=2.95,FR_WATCH_RECOGNIZE=1.05;
+const FR_WATCH_ADVANCE=2.95,FR_WATCH_RECOGNIZE=1.05,FR_WATCH_HP=2;
 function frWatchInPlace(r){return !!r.observer&&r.clock-r.observer.at>=FR_WATCH_ADVANCE;}
 function frObserverUpdate(r,roadS){
  const leg=Math.floor(Math.max(0,roadS)/FR_LEG), offset=roadS-leg*FR_LEG;
@@ -2921,7 +2921,7 @@ function frObserverUpdate(r,roadS){
  if(!r.observer&&r.clock>=r.watchNext&&mayStart){
    const turn=r.watchIndex++, anchor=frRoadPoint(roadS);
    const heading=frRoadPoint(leg*FR_LEG+FR_LEG*.48).yaw;
-   r.observer={id:30000+turn,kind:enabled[turn%enabled.length],watch:true,hp:10,at:r.clock,
+   r.observer={id:30000+turn,kind:enabled[turn%enabled.length],watch:true,hp:FR_WATCH_HP,at:r.clock,
      until:r.clock+13.8,exitS:(leg+1)*FR_LEG-18,startS:roadS,anchor,heading,phase:turn*1.7,announced:false};
    r.watchNext=r.clock+27+(r.seed%7)*.4;
    if(r.gameMode==='hardcore')r.nextSpawnAt=Math.max(r.clock+.65,r.nextSpawnAt);
@@ -6838,7 +6838,7 @@ function writeHUD() {
   put(dom.timer,fmtTime(displaySec));
   put(dom.wave,run.trial?'Цели · '+run.spawnCount+' / '+run.trial.count:isHC?'Врагов сейчас · '+run.active.length:frMap().title);
   const card=$('#fr-watch-count');card.hidden=!run.observer?.announced;
-  if(run.observer)put(card,'Наблюдатель · '+run.observer.hp+' / 10');
+  if(run.observer)put(card,'Наблюдатель · '+run.observer.hp+' / '+FR_WATCH_HP);
   put(dom.combo,'Серия · '+run.streak+(run.frLastMiss&&!FRLabs.on('hud-quietmiss')?' · Промах':''));
   put(dom.power,run.trial?frAmmoText(run,{remaining:true}):Math.round(run.charge)+'%');
   put(dom.speed,String(frPhysicalKmh(velocity,s)));

@@ -983,16 +983,19 @@ function whiteDiscSurface(size=512){
  }
  return {size,color,data};
 }
-function whiteDiscCanvas(surface){
+function whiteDiscCanvas(surface,bytes=surface.color,clip=true){
  const c=document.createElement('canvas');c.width=c.height=surface.size;
  const ctx=c.getContext('2d'),img=ctx.createImageData(surface.size,surface.size);
  for(let y=0;y<surface.size;y++){
-  const row=surface.size*4;img.data.set(surface.color.subarray(y*row,(y+1)*row),(surface.size-1-y)*row);
+  const row=surface.size*4;img.data.set(bytes.subarray(y*row,(y+1)*row),(surface.size-1-y)*row);
  }
  ctx.putImageData(img,0,0);
  // Hide square corners of the fallback sprite; the WebGL mesh clips its own geometry.
- ctx.globalCompositeOperation='destination-in';ctx.beginPath();ctx.arc(surface.size/2,surface.size/2,surface.size*.488,0,Math.PI*2);ctx.fill();
- ctx.globalCompositeOperation='source-over';return c;
+ if(clip){
+  ctx.globalCompositeOperation='destination-in';ctx.beginPath();ctx.arc(surface.size/2,surface.size/2,surface.size*.488,0,Math.PI*2);ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+ }
+ return c;
 }
 
 function createHangarLook(T,renderer,textures){
@@ -2174,14 +2177,57 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,whiteSurface,onSound
    // The photo is already a rendered floor. Composite a perspective-projected
  // shadow between the photo and WebGL so its contact is never lost in alpha blending.
  const floorCanvas=document.getElementById('floor-shadows'),floorCtx=floorCanvas.getContext('2d');
+ // Use the same CanvasTexture upload route and material family as the
+ // previously working disc; do not rely on an sRGB byte DataTexture.
  const discTex=(bytes,srgb,label)=>{
-  const t=new T.DataTexture(bytes,whiteSurface.size,whiteSurface.size,T.RGBAFormat,T.UnsignedByteType);
-  t.name=label;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.magFilter=T.LinearFilter;
-  t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=look.anisotropy;t.needsUpdate=true;return t;
+  const t=new T.CanvasTexture(whiteDiscCanvas(whiteSurface,bytes,false));
+  t.name=label;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;
+  t.anisotropy=look.anisotropy;return t;
  };
- const discColor=discTex(whiteSurface.color,true,'White hall painted enamel'),discData=discTex(whiteSurface.data,false,'White hall engraved relief / roughness / metal');
- const whitePlates=[0,1].map(i=>new T.MeshStandardMaterial({map:discColor,color:i?'#8f9186':'#ffffff',
-  roughness:1,roughnessMap:discData,metalness:.78,metalnessMap:discData,bumpMap:discData,bumpScale:.036}));
+ const discColor=discTex(whiteSurface.color,true,'White hall painted enamel'),discData=discTex(whiteSurface.data,false,'White hall engraved relief');
+ let whitePlates=[0,1].map(i=>{
+  const m=plates[i].clone();m.name='White hall textured disc';
+  m.map=discColor;m.bumpMap=discData;m.bumpScale=.022;
+  // Retain original proven roughness/metalness/emissive channels.
+  m.color.set(i?'#90998d':'#ffffff');m.needsUpdate=true;return m;
+ });
+ let whiteMaterialChecked=false,whiteSceneChecked=false;
+ function materialVisible(material){
+  // Test actual pixels on this WebGL device, not only texture data on CPU.
+  const target=new T.WebGLRenderTarget(32,32,{depthBuffer:true,stencilBuffer:false});
+  const probe=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+  cam.position.set(0,0,3);cam.lookAt(0,0,0);cam.updateMatrixWorld(true);
+  const geom=new T.PlaneGeometry(2,2);
+  probe.add(new T.Mesh(geom,material));
+  probe.add(new T.HemisphereLight('#e5dfd3','#6d5e4d',1.18));
+  const l=new T.DirectionalLight('#fff0d4',2.05);l.position.set(-5,8,7);probe.add(l);
+  const prev=renderer.getRenderTarget(),pixels=new Uint8Array(32*32*4);
+  try{
+   renderer.setRenderTarget(target);renderer.clear();renderer.render(probe,cam);
+   renderer.readRenderTargetPixels(target,0,0,32,32,pixels);
+   let min=255,max=0,lit=0;
+   for(let y=5;y<27;y++)for(let x=5;x<27;x++){
+    const i=(y*32+x)*4,v=(pixels[i]+pixels[i+1]+pixels[i+2])/3;
+    if(v>18)lit++;min=Math.min(min,v);max=Math.max(max,v);
+   }
+   return lit>220&&max-min>7;
+  }catch(e){console.warn('White Hall material probe:',e);return false;}
+  finally{renderer.setRenderTarget(prev);target.dispose();geom.dispose();}
+ }
+ function ensureWhiteMaterial(){
+  if(whiteMaterialChecked)return;whiteMaterialChecked=true;
+  if(materialVisible(whitePlates[0]))return;
+  // If the extra relief channel is unsupported, keep the same textured color
+  // on the exact legacy material and its proven microrelief map.
+  for(const [i,m] of whitePlates.entries()){m.dispose();whitePlates[i]=plates[i].clone();whitePlates[i].map=discColor;whitePlates[i].needsUpdate=true;}
+  if(materialVisible(whitePlates[0]))return;
+  // Some graphics drivers fail a PBR path but can still display the texture
+  // with basic shading. Never leave the disc an unreadable black silhouette.
+  for(const [i,m] of whitePlates.entries()){m.dispose();whitePlates[i]=new T.MeshBasicMaterial({map:discColor,color:i?'#999b8b':'#ffffff'});}
+  if(materialVisible(whitePlates[0]))return;
+  for(const m of whitePlates)m.dispose();
+  whitePlates=plates;
+ }
  const whiteRim=new T.MeshStandardMaterial({color:'#5d584d',roughness:.65,metalness:.4,bumpMap:look.bare,bumpScale:.012});
  const shadowPoint=new T.Vector3();
  function floorPoint(x,z){
@@ -3594,13 +3640,46 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,whiteSurface,onSound
   if(!item.remaining)item.dead={time:t,origin:item.s.kind==='cable'?item.depth:item.frameX,dir:item.s.direction,frozen:item.frozen??null};
   lastKey='';
  }
+ // The offscreen probe can succeed even on a driver with a scene-specific
+ // texture binding fault. Inspect a few actual visible pixels once, before
+ // giving the frame back to the browser. Fall back immediately if black.
+ function renderedDiscIsBlack(){
+  const item=solid.filter(o=>o.alt.visible&&o.board.visible&&!o.dead&&o.remaining===FRACTURE_COUNT).sort((a,b)=>a.depth-b.depth)[0];
+  if(!item||!pixelW||!pixelH)return null;
+  let opaque=0,max=0;
+  try{
+   const gl=renderer.getContext(),rgba=new Uint8Array(4),v=new T.Vector3();
+   for(const [x,y] of [[-.58,.19],[.48,.29],[-.26,-.46],[.55,-.33],[.0,.62]]){
+    v.set(x*BOARD_RADIUS,y*BOARD_RADIUS,PLATE_DEPTH*.5+.0001);
+    item.altHead.localToWorld(v).project(camera);
+    const px=Math.floor((v.x+1)*pixelW/2),py=Math.floor((v.y+1)*pixelH/2);
+    if(px<0||py<0||px>=pixelW||py>=pixelH)continue;
+    gl.readPixels(px,py,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+    if(rgba[3]>230){opaque++;max=Math.max(max,rgba[0],rgba[1],rgba[2]);}
+   }
+   return opaque>=3?max<12:null;
+  }catch{return null;}
+ }
+ function verifyVisibleWhiteDisc(g){
+  if(!customMode||whiteSceneChecked||whitePlates===plates)return;
+  const black=renderedDiscIsBlack();
+  whiteSceneChecked=true;
+  if(black!==true)return;
+  for(const m of whitePlates)m.dispose();
+  whitePlates=[0,1].map(i=>new T.MeshBasicMaterial({map:discColor,color:i?'#999b8b':'#ffffff'}));
+  bMesh.material[0]=whitePlates[0];pose(g);renderer.render(scene,camera);
+  if(renderedDiscIsBlack()!==true)return;
+  for(const m of whitePlates)m.dispose();
+  whitePlates=plates;bMesh.material[0]=plates[0];pose(g);renderer.render(scene,camera);
+ }
  function render(g,force=false){
+  if(customMode&&!whiteMaterialChecked){ensureWhiteMaterial();bMesh.material[0]=whitePlates[0];}
   const key=g.state+'/'+g.mode+'/'+g.wave+'/'+g.active.map(Number).join('');
    const visualTime=g.mode==='challenge'?(g.visualTotal??g.total):g.total;
    const settling=g.mode==='challenge'&&g.state==='finished'&&debris.length>0&&lastVisual!==visualTime;
    const fxActive=settling||shopMap==='brick'&&!customMode&&(glassShards.length>0||flyingCans.some(c=>!c.settled));
    if(!force&&!fxActive&&lastKey===key&&(g.state!=='playing'||lastVisual===visualTime))return;
-   pose(g);simulateDebris(visualTime);simulateBrickPhysics(g.total);lastKey=key;lastVisual=visualTime;drawWhiteFloor();renderer.render(scene,camera);
+   pose(g);simulateDebris(visualTime);simulateBrickPhysics(g.total);lastKey=key;lastVisual=visualTime;drawWhiteFloor();renderer.render(scene,camera);verifyVisibleWhiteDisc(g);
  }
  function resize(w,h){
   if(w===pixelW&&h===pixelH)return;
@@ -3625,6 +3704,7 @@ function makeWorkshopWorld(T,canvas,{reduced=false,textures,whiteSurface,onSound
   brickPropsGroup.visible=(!customMode&&shopMap==='brick');
   if(!customMode&&shopMap==='brick'){clearBrickFX();buildBrickProps(1);}else clearBrickFX();
   look.applyMapLighting(shopMap);
+  if(customMode)ensureWhiteMaterial();
   bMesh.material[0]=customMode?whitePlates[0]:(currentAlternate()?alternateMaterial():plates[0]);
   scene.fog.color.set(profile.fog);
   camera.lookAt(0,eye-(.5-profile.horizon)*2*spread,-1);

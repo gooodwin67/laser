@@ -7695,7 +7695,7 @@ function frTrialSample(sig,age,p,aspect){
   const close=runIn*runIn*(2-runIn);
   const intro=1-frEaseSoft(age/.53);
   const swing=Math.sin(age*.65+sig.phase);
-  const depth=lerp(lerp(71,38,blend)+13*intro,FR_STAGE_NEAR,close);
+  const depth=lerp(lerp(71,19,blend)+13*intro,FR_STAGE_NEAR,close);
   const dist=depth+.85*swing*(1-close);
   const far=frEaseSoft((dist-12)/32);
   const spread=frEaseSoft((dist-22)/28);
